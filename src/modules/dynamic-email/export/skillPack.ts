@@ -7,7 +7,7 @@ import { renderDynamicEmail } from '../ampscript/renderer';
 import { BRIEFING_COLUMNS, type BriefingColumn, type BriefingRow } from '../domain/briefing';
 import { parseContentBlocks, type ContentBlock } from '../domain/contentBlocks';
 import {
-  EMAIL_INPUT_CONTRACT, NETWORK_PLACE, emailInputJsonSchema, isGovernedField, prepareEmailInput, productFacts,
+  EMAIL_INPUT_CONTRACT, NETWORK_PLACE, emailInputJsonSchema, isGovernedField, partnerProductNames, prepareEmailInput, productFacts,
   type EmailInput,
 } from '../domain/emailInput';
 import type { EmailStrategy, ProductContext, ProductGuardrail } from '../domain/management';
@@ -563,7 +563,11 @@ function produtoMd(context: SkillPackContext, partners: string[]) {
   const sections = partners.map((partner) => {
     const facts = productFacts(context.productContexts, context.productGuardrails, partner);
     if (!facts.products.length) return `## ${partner}\n\nSem ficha de produto ativa no GaaS. Não cite benefícios: registre a lacuna em \`pendencies\`.\n`;
-    return facts.products.map((product) => {
+    const tiers = partnerProductNames(context.productContexts, partner);
+    const tierNote = tiers.length > 1
+      ? `> **${partner} tem ${tiers.length} fichas (${tiers.join(', ')}).** Cada régua usa só a ficha do seu produto: não cite benefício de outra ficha e preencha \`ruler.product\` com o nome exato.\n\n`
+      : '';
+    return tierNote + facts.products.map((product) => {
       const rails = facts.guardrails.filter((g) => g.productContextId === product.id);
       return `## ${product.product} (${partner})
 
@@ -757,6 +761,8 @@ Nome do arquivo: \`input_gaas_emails_<segmento>_<AAAAMMDD>.json\`. Esquema compl
 - \`generatedBy\`: \`tool\` ("claude", "chatgpt" ou "outro"), \`model\` (nome do modelo) e \`generatedAt\` (ISO-8601 com fuso).
 - \`source\`: \`kind\` "conversa" ou "planilha"; \`file\` com o nome da planilha, quando houver.
 - \`ruler\`: copie de \`assets/reguas/<segmento>.json\` (segment, partner, tpCampanha, templateSlotId).
+  Se o parceiro tiver mais de uma ficha em \`references/produto.md\` (um produto por tier, como Classic e
+  Platinum), preencha também \`product\` com o nome exato da ficha da régua. Sem isso o GaaS recusa o arquivo.
 - \`emails[]\`: um item por e-mail que muda.
   - \`sequence\` ("E-mail N") e \`weekKey\` ("Semana N"). E-mail novo usa o próximo número da régua.
   - \`fields\`: campo -> \`{ "value", "origin", "source", "justification"? }\`. \`origin\`: "ia" (escrito por você

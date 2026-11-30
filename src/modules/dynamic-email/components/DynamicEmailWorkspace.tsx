@@ -1972,12 +1972,13 @@ export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, tod
 
   const activeProduct = selectedProduct && partners.includes(selectedProduct) ? selectedProduct : partners[0] || '';
   const productStrategies = useMemo(() => activeProduct ? frontStrategies.filter((item) => item.partner === activeProduct) : [], [frontStrategies, activeProduct]);
-  const productContext = useMemo(() => {
-    if (!activeProduct) return null;
+  // Um parceiro pode ter mais de uma ficha (um produto por tier, como Classic e Platinum do Super Nosso).
+  const partnerContexts = useMemo(() => {
+    if (!activeProduct) return [];
     const target = activeProduct.toLowerCase();
-    return contexts.find((context) => [context.partner, context.product].filter(Boolean).some((name) => { const value = (name as string).toLowerCase(); return value === target || value.includes(target) || target.includes(value); })) ?? null;
+    return contexts.filter((context) => [context.partner, context.product].filter(Boolean).some((name) => { const value = (name as string).toLowerCase(); return value === target || value.includes(target) || target.includes(value); }));
   }, [contexts, activeProduct]);
-  const productRecapGuardrails = useMemo(() => productContext ? guardrails.filter((item) => item.productContextId === productContext.id) : [], [guardrails, productContext]);
+  const [chosenContextId, setChosenContextId] = useState('');
   const campaignMode=activeProduct==='Afinz Visa'&&front==='monetization';
   const weeks=useMemo(()=>[...new Set(productStrategies.map(item=>strategyScope(item,rows).label))].sort(naturalLabelSort),[productStrategies,rows]);
   const briefingByGroup = useMemo(() => { const map = new Map<string, WorkspaceBriefing>(); rows.forEach((row) => { if (row.__meta.status === 'archived' || map.has(row.__meta.campaignGroupId)) return; map.set(row.__meta.campaignGroupId, row); }); return map; }, [rows]);
@@ -1999,6 +2000,13 @@ export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, tod
       && (!onlyPending || readiness.tone !== 'success' || countConfiguredStrategyFields(item) < STRATEGY_FIELD_COUNT);
   }), [productStrategies, query, weekFilter, statusFilter, onlyPending, rows]);
   const selected = filtered.find((item) => item.id === selectedId) ?? filtered[0] ?? null;
+  // Trocar de parceiro ou de e-mail volta a seguir a ficha da régua.
+  useEffect(() => { setChosenContextId(''); }, [selected?.id, activeProduct]);
+  // Ficha exibida: a escolhida no seletor; senão a do produto da régua do e-mail selecionado; senão a primeira.
+  const productContext = useMemo(() => partnerContexts.find((context) => context.id === chosenContextId)
+    ?? partnerContexts.find((context) => selected?.rulerProduct && context.product === selected.rulerProduct)
+    ?? partnerContexts[0] ?? null, [partnerContexts, chosenContextId, selected]);
+  const productRecapGuardrails = useMemo(() => productContext ? guardrails.filter((item) => item.productContextId === productContext.id) : [], [guardrails, productContext]);
   const [draft, setDraft] = useState<EmailStrategy | null>(selected);
   useEffect(() => { setDraft(selected); setEditingField(null); setEditAll(false); setDirty(false); }, [selected?.id, selected?.version]);
   const update = (field: keyof EmailStrategy, value: string | string[]) => { setDirty(true); setDraft((current) => current ? { ...current, [field]: value } : current); };
@@ -2052,7 +2060,8 @@ export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, tod
     {campaignMode&&<PoolOperationPlan rulers={rulers}/>}
     {campaignMode&&!productStrategies.length&&<p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Os e-mails do Pool estão disponíveis. O cadastro inicial do plano e da Ficha depende da aprovação e aplicação da migration; nenhum texto foi aprovado automaticamente.</p>}
     {campaignMode&&productStrategies.length>0&&<p className="px-1 text-[10px] text-amber-800">Proposta editorial em rascunho. Completude das diretrizes não significa aprovação ou envio.</p>}
-    {activeProduct && <ProductRecap key={activeProduct} compactDefault={campaignMode} context={productContext} guardrails={productRecapGuardrails} productName={productContext?.product || activeProduct} onSaved={onSavedContext} onSavedGuardrail={onSavedGuardrail}/>}
+    {partnerContexts.length > 1 && <div role="tablist" aria-label="Ficha do produto" className="flex flex-wrap items-center gap-1.5"><span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Fichas de {activeProduct}</span>{partnerContexts.map((context) => { const active = context.id === productContext?.id; return <button type="button" role="tab" aria-selected={active} key={context.id} onClick={() => setChosenContextId(context.id)} className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${active ? 'border-cyan-300 bg-cyan-50 text-cyan-900' : 'border-slate-200 bg-white text-slate-500 hover:text-slate-800'}`}>{context.product}{context.status === 'draft' ? <span className="ml-1 font-semibold text-amber-700">· rascunho</span> : null}</button>; })}</div>}
+    {activeProduct && <ProductRecap key={productContext?.id ?? activeProduct} compactDefault={campaignMode} context={productContext} guardrails={productRecapGuardrails} productName={productContext?.product || activeProduct} onSaved={onSavedContext} onSavedGuardrail={onSavedGuardrail}/>}
 
     {viewMode === 'overview' ? <StrategyOverview strategies={filtered} onOpen={openDetail}/> : <div className="grid gap-2 xl:grid-cols-[minmax(260px,32fr)_minmax(0,68fr)]">
       <StrategyEmailList rows={rows} strategies={filtered} selectedId={selected?.id ?? ''} density={density} scrollBox={scrollBox} adherenceOf={adherenceOf} onSelect={setSelectedId} onClear={clearFilters}/>

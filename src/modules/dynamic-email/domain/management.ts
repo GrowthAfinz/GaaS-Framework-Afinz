@@ -8,6 +8,8 @@ export interface EmailStrategy {
   id: string;
   rulerStrategyId?: string;
   rulerName?: string;
+  /** Produto da régua (ex.: Nosso Pay Visa Platinum): escolhe a ficha quando o parceiro tem mais de uma. */
+  rulerProduct?: string;
   businessFront?: 'acquisition' | 'monetization';
   journeyFamily?: JourneyFamily;
   journeyType?: string;

@@ -49,7 +49,7 @@ export async function createRulerManagementPlan(plan: RulerManagementPlan): Prom
 }
 
 const strategyFromRow = (row: Record<string, any>, ruler?: Record<string, any>): EmailStrategy => ({
-  id: row.id, rulerStrategyId: row.ruler_strategy_id ?? undefined, rulerName: ruler?.name ?? undefined,
+  id: row.id, rulerStrategyId: row.ruler_strategy_id ?? undefined, rulerName: ruler?.name ?? undefined, rulerProduct: ruler?.product ?? undefined,
   businessFront: ruler?.business_front ?? undefined, journeyFamily: ruler?.journey_family ?? ruler?.ruler_family ?? undefined,
   journeyType: ruler?.journey_type ?? ruler?.name ?? undefined,
   campaignGroupId: row.campaign_group_id, partner: row.partner, segment: row.segment,
@@ -71,7 +71,7 @@ const strategyFromRow = (row: Record<string, any>, ruler?: Record<string, any>):
 export async function loadEmailStrategies(): Promise<EmailStrategy[]> {
   const [emailResult, rulerResult] = await Promise.all([
     supabase.from('dynamic_email_email_strategies').select('*').order('partner').order('segment').order('week_key').order('sequence'),
-    supabase.from('dynamic_email_ruler_strategies').select('id,name,business_front,ruler_family,journey_family,journey_type'),
+    supabase.from('dynamic_email_ruler_strategies').select('id,name,product,business_front,ruler_family,journey_family,journey_type'),
   ]);
   if (emailResult.error) throw emailResult.error;
   if (rulerResult.error) throw rulerResult.error;
