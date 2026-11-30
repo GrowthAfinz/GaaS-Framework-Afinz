@@ -66,6 +66,12 @@ export const emailInputSchema = z.object({
     partner: z.string().min(1),
     tpCampanha: z.string().min(1),
     templateSlotId: z.string().min(1),
+    /**
+     * Produto da ficha (ex.: "Nosso Pay Visa Platinum"). Obrigatório quando o parceiro
+     * tem mais de uma ficha ativa (Super Nosso: Classic e Platinum), para a régua de um
+     * tier não citar benefício do outro.
+     */
+    product: z.string().min(1).optional(),
   }),
   emails: z
     .array(
@@ -123,10 +129,15 @@ export const limitOpening = (message: string) => normalize(message.split(",")[0]
  * (factsUsed, números com % ou "dias") precisa aparecer aqui. O pacote exportado leva
  * o mesmo texto, para a IA conferir antes de entregar.
  */
-export function productFacts(products: ProductContext[], allGuardrails: ProductGuardrail[], partner: string) {
-  const activeProducts = products.filter(
+export function productFacts(products: ProductContext[], allGuardrails: ProductGuardrail[], partner: string, product?: string) {
+  const partnerProducts = products.filter(
     (p) => p.status === "active" && (!p.partner || p.partner === partner),
   );
+  // Parceiro com mais de uma ficha (um produto por tier): só a ficha do produto pedido vale.
+  // Ficha sem parceiro (genérica) continua valendo para todos.
+  const activeProducts = product
+    ? partnerProducts.filter((p) => !p.partner || p.product === product)
+    : partnerProducts;
   const guardrails = allGuardrails.filter(
     (g) => g.status === "active" && activeProducts.some((p) => p.id === g.productContextId),
   );
@@ -142,6 +153,9 @@ export function productFacts(products: ProductContext[], allGuardrails: ProductG
   );
   return { corpus, guardrails, products: activeProducts };
 }
+/** Produtos com ficha ativa e parceiro explícito. Mais de um exige `ruler.product`. */
+export const partnerProductNames = (products: ProductContext[], partner: string) =>
+  [...new Set(products.filter((p) => p.status === "active" && p.partner === partner).map((p) => p.product))];
 const sequenceNumber = (s: string) => Number(s.replace("E-mail ", ""));
 /** O dia é a posição do e-mail na semana (duas mensagens/semana na V2). */
 export function inheritEmailCode(
@@ -209,7 +223,20 @@ export function prepareEmailInput(
       where: "ruler",
       message: "Campanha ou template não coincide com a régua do GaaS.",
     });
-  const { corpus: allowed, guardrails } = productFacts(context.products, context.guardrails, payload.ruler.partner);
+  const partnerProducts = partnerProductNames(context.products, payload.ruler.partner);
+  if (payload.ruler.product && !partnerProducts.includes(payload.ruler.product))
+    problems.push({
+      severity: "error",
+      where: "ruler.product",
+      message: `Não há ficha ativa de "${payload.ruler.product}" para ${payload.ruler.partner}. Fichas ativas: ${partnerProducts.join(", ") || "nenhuma"}.`,
+    });
+  else if (!payload.ruler.product && partnerProducts.length > 1)
+    problems.push({
+      severity: "error",
+      where: "ruler.product",
+      message: `${payload.ruler.partner} tem mais de uma ficha ativa (${partnerProducts.join(", ")}). Informe ruler.product para a régua não misturar benefícios.`,
+    });
+  const { corpus: allowed, guardrails } = productFacts(context.products, context.guardrails, payload.ruler.partner, payload.ruler.product);
   const seen = new Set<string>();
   const emails = [...payload.emails].sort(
     (a, b) => sequenceNumber(a.sequence) - sequenceNumber(b.sequence),
