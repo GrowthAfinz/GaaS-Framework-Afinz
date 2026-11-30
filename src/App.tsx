@@ -8,7 +8,7 @@ import { SetPasswordView } from './components/SetPasswordView';
 import { ResultadosView } from './components/ResultadosView';
 import { RelatorioView } from './components/RelatorioView';
 import { InsuranceWorkspace } from './components/insurance/InsuranceWorkspace';
-import { PoolVisaWorkspace } from './components/pool-visa/PoolVisaWorkspace';
+import { OfferPoolsWorkspace } from './components/pool-visa/OfferPoolsWorkspace';
 import { GrowthLearningWorkspace } from './components/growth-learning/GrowthLearningWorkspace';
 import { readTabFromSearch } from './services/tabNavigation';
 import { useUserRole } from './context/UserRoleContext';
@@ -536,7 +536,7 @@ function App() {
                 <PageTransition><div className="p-4 md:p-6"><InsuranceWorkspace /></div></PageTransition>
               )}
               {activeTab === 'relatorio-pool-visa' && (
-                <PageTransition><div className="p-4 md:p-6"><PoolVisaWorkspace /></div></PageTransition>
+                <PageTransition><div className="p-4 md:p-6"><OfferPoolsWorkspace /></div></PageTransition>
               )}
               {activeTab === 'relatorio' && (
                 <PageTransition>

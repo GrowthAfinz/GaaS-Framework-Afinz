@@ -222,7 +222,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({ onMouseEnter, isFilt
                 { id: 'funil-aquisicao', label: 'Funil de Aquisição', icon: Funnel, onClick: () => navigateToTab('funil-aquisicao') },
                 { id: 'relatorio', label: viewSettings.frente === 'rentabilizacao' ? 'Relatórios | Rentabilização' : 'Relatórios | Aquisição', icon: ClipboardList, onClick: () => navigateToTab('relatorio') },
                 { id: 'relatorio-seguros', label: 'Relatórios | Seguros', icon: ShieldCheck, onClick: () => navigateToTab('relatorio-seguros') },
-                { id: 'relatorio-pool-visa', label: 'Relatórios | Pool Visa', icon: ClipboardList, onClick: () => navigateToTab('relatorio-pool-visa') },
+                { id: 'relatorio-pool-visa', label: 'Relatórios | Pools de Oferta', icon: ClipboardList, onClick: () => navigateToTab('relatorio-pool-visa') },
                 ...(FEATURES.jornadaDisparosTab ? [{ id: 'jornada', label: 'Jornada & Disparos', icon: TrendingUp, onClick: () => navigateToTab('jornada') } as HeaderNavItem] : []),
                 { id: 'orientador', label: 'Orientador', icon: Lightbulb, onClick: () => navigateToTab('orientador') },
             ]

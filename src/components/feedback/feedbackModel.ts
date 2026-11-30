@@ -189,7 +189,7 @@ export const TAB_LABELS: Record<TabId, string> = {
   explorador: 'Jornada e Aquisição',
   relatorio: 'Relatórios | Aquisição',
   'relatorio-seguros': 'Relatórios | Seguros',
-  'relatorio-pool-visa': 'Relatórios | Pool Visa',
+  'relatorio-pool-visa': 'Relatórios | Pools de Oferta',
   'aprendizado-growth': 'Loop de Memória',
   operacao: 'Operação',
   comunicacoes: 'Comunicações',
