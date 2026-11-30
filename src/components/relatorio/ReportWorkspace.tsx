@@ -87,6 +87,7 @@ export function ReportMonthRangeControl({
 /** One visual contract for every reporting domain. Data and actions stay in adapters. */
 export function ReportWorkspaceHeader({
   title,
+  titleAction,
   view,
   onViewChange,
   description,
@@ -96,6 +97,7 @@ export function ReportWorkspaceHeader({
   views = REPORT_VIEWS.map((option) => option.key),
 }: {
   title: string;
+  titleAction?: ReactNode;
   view: ReportView | null;
   extraView?: ReactNode;
   onViewChange: (view: ReportView) => void;
@@ -105,6 +107,25 @@ export function ReportWorkspaceHeader({
   /** Subset of REPORT_VIEWS this domain offers; defaults to all of them. */
   views?: readonly ReportView[];
 }) {
+  const viewNavigation = (views.length > 0 || extraView) ? (
+      <nav
+        aria-label={`Visões de ${title}`}
+        className="flex max-w-full flex-wrap rounded-xl border border-white/30 bg-white/15 p-1"
+      >
+        {REPORT_VIEWS.filter((option) => views.includes(option.key)).map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            aria-current={view === option.key ? "page" : undefined}
+            onClick={() => onViewChange(option.key)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${view === option.key ? "bg-white text-slate-900 shadow-sm" : "text-white/80 hover:bg-white/15 hover:text-white"}`}
+          >
+            {option.label}
+          </button>
+        ))}
+        {extraView}
+      </nav>
+  ) : null;
   return (
     <div
       className="overflow-hidden rounded-2xl shadow-md"
@@ -122,24 +143,10 @@ export function ReportWorkspaceHeader({
               <h1 className="text-2xl font-bold tracking-tight text-white">
                 {title}
               </h1>
-              <nav
-                aria-label={`Visões de ${title}`}
-                className="flex max-w-full flex-wrap rounded-xl border border-white/30 bg-white/15 p-1"
-              >
-                {REPORT_VIEWS.filter((option) => views.includes(option.key)).map((option) => (
-                  <button
-                    key={option.key}
-                    type="button"
-                    aria-current={view === option.key ? "page" : undefined}
-                    onClick={() => onViewChange(option.key)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${view === option.key ? "bg-white text-slate-900 shadow-sm" : "text-white/80 hover:bg-white/15 hover:text-white"}`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-                {extraView}
-              </nav>
+              {titleAction}
+              {!titleAction && viewNavigation}
             </div>
+            {titleAction && viewNavigation && <div className="mb-2 flex">{viewNavigation}</div>}
             {description && (
               <div className="text-sm text-cyan-100">{description}</div>
             )}

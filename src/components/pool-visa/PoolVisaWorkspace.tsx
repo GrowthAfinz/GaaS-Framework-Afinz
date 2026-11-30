@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PoolVisaVitrine } from './vitrine/PoolVisaVitrine';
-import { RefreshCw } from 'lucide-react';
 import { ReportDailyModeControl, ReportKpiStrip, ReportWorkspaceHeader, type ReportView } from '../relatorio/ReportWorkspace';
 import { ReportTimeSeriesChart } from '../relatorio/ReportTimeSeriesChart';
 import { ReportDataTable } from '../relatorio/ReportDataTable';
@@ -41,14 +40,14 @@ const LAYERS = [
 const maxDate = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b ? a : b);
 const minDate = (a: string | null, b: string | null) => (!a ? b : !b ? a : a < b ? a : b);
 
-export const PoolVisaWorkspace: React.FC = () => {
+export const PoolVisaWorkspace: React.FC<{ poolSelector: React.ReactNode; period: { start: string | null; end: string | null }; onPeriodChange: (period: { start: string | null; end: string | null }) => void }> = ({ poolSelector, period, onPeriodChange }) => {
   const [view, setView] = useState<ReportView | 'vitrine'>(() => new URLSearchParams(window.location.search).get('aba') === 'vitrine' ? 'vitrine' : 'performance');
   const [load, setLoad] = useState<PoolVisaLoad | null>(null);
   const [lp, setLp] = useState<PoolVisaLpLoad | null>(null);
   const [error, setError] = useState('');
   const [lpError, setLpError] = useState('');
   const [busy, setBusy] = useState(true);
-  const [filters, setFilters] = useState<PoolFilters>({ start: null, end: null, bu: 'all', channels: [], includeOptout: false });
+  const [filters, setFilters] = useState<PoolFilters>({ start: period.start, end: period.end, bu: 'all', channels: [], includeOptout: false });
   const [group, setGroup] = useState<PoolGroupKey | null>(null);
   const [cell, setCell] = useState<PoolCellKey | null>(null);
   const [chartMetric, setChartMetric] = useState<(typeof CHART_METRICS)[number]>('sent');
@@ -136,17 +135,12 @@ export const PoolVisaWorkspace: React.FC = () => {
   return (
     <section className="space-y-6" aria-label="Relatórios do Pool Visa">
       <ReportWorkspaceHeader
-        title="Relatórios | Pool Visa"
+        title="Relatórios | Pools de Oferta" titleAction={poolSelector}
         view={view === 'vitrine' ? null : view}
         extraView={<button type="button" aria-current={view === 'vitrine' ? 'page' : undefined} onClick={() => setView('vitrine')} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${view === 'vitrine' ? 'bg-white text-slate-900 shadow-sm' : 'text-white/80 hover:bg-white/15 hover:text-white'}`}>Vitrine Pool</button>}
         onViewChange={setView}
         views={VIEWS}
         description={<>{buLabel} · Pool de Ofertas Vai de Visa · SFMC{lastUpdate ? ` atualizado em ${new Date(lastUpdate).toLocaleDateString('pt-BR')}` : ''}{lp?.lastRun ? ` · GA4 lido em ${new Date(lp.lastRun.createdAt).toLocaleDateString('pt-BR')}` : ''}</>}
-        actions={
-          <button type="button" onClick={refresh} disabled={busy} className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/30 bg-white px-4 py-2.5 text-xs font-black text-cyan-800 shadow-sm transition hover:bg-cyan-50 disabled:opacity-60">
-            <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> Recarregar
-          </button>
-        }
         summaryStrip={
           <>
             <ReportKpiStrip items={[
@@ -161,10 +155,10 @@ export const PoolVisaWorkspace: React.FC = () => {
             {view !== 'vitrine' && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-x border-b border-slate-200 bg-white px-4 py-2">
                 <label className="flex h-9 items-center gap-2 text-xs font-semibold text-slate-600">De
-                  <input type="date" value={filters.start ?? ''} min={fullRange.min ?? undefined} max={filters.end ?? undefined} onChange={(e) => setFilters({ ...filters, start: e.target.value || null })} className="h-8 rounded-lg border border-slate-200 px-2 text-xs" />
+                  <input type="date" value={filters.start ?? ''} min={fullRange.min ?? undefined} max={filters.end ?? undefined} onChange={(e) => { setFilters({ ...filters, start: e.target.value || null }); onPeriodChange({ ...period, start: e.target.value || null }); }} className="h-8 rounded-lg border border-slate-200 px-2 text-xs" />
                 </label>
                 <label className="flex h-9 items-center gap-2 text-xs font-semibold text-slate-600">Até
-                  <input type="date" value={filters.end ?? ''} min={filters.start ?? undefined} onChange={(e) => setFilters({ ...filters, end: e.target.value || null })} className="h-8 rounded-lg border border-slate-200 px-2 text-xs" />
+                  <input type="date" value={filters.end ?? ''} min={filters.start ?? undefined} onChange={(e) => { setFilters({ ...filters, end: e.target.value || null }); onPeriodChange({ ...period, end: e.target.value || null }); }} className="h-8 rounded-lg border border-slate-200 px-2 text-xs" />
                 </label>
                 <div className="flex h-9 items-center rounded-xl border border-slate-200 bg-white p-1 shadow-sm" role="group" aria-label="BU">
                   {(['all', 'Afinz', 'Plurix'] as const).map((bu) => (
@@ -202,7 +196,7 @@ export const PoolVisaWorkspace: React.FC = () => {
                   Incluir respostas de opt-out ({optoutCount})
                 </label>
                 {(filters.start !== fullRange.min || filters.end !== fullRange.max) && (
-                  <button type="button" onClick={() => setFilters({ ...filters, start: fullRange.min, end: fullRange.max })} className="text-xs font-semibold text-cyan-700 underline">Todo o histórico do Pool</button>
+                  <button type="button" onClick={() => { setFilters({ ...filters, start: fullRange.min, end: fullRange.max }); onPeriodChange({ start: fullRange.min, end: fullRange.max }); }} className="text-xs font-semibold text-cyan-700 underline">Todo o histórico do Pool</button>
                 )}
                 {(group || cell) && <p className="basis-full text-[11px] text-slate-500">Filtro de grupo e célula aplicado só aos cliques da LP. A comunicação SFMC não tem célula e segue sem esse filtro.</p>}
               </div>

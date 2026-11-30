@@ -51,8 +51,12 @@ function days(start: string, end: string): string[] {
 
 /** Comunicação (SFMC) e visitas (GA4) na mesma régua de dias, escalas separadas. */
 export interface TimelineHypothesis { active: boolean; label: string; reassign: (day: string, o: Partial<Record<LpOrigin, number>>) => Record<string, number> }
-export const DualTimeline: React.FC<{ rows: PoolDispatchRow[]; traffic: LpTrafficRow[]; lpFilters: LpFilters; lpBlocked: boolean; start: string; end: string; attribution?: React.ReactNode; hypothesis?: TimelineHypothesis }> = ({ rows, traffic, lpFilters, lpBlocked, start, end, attribution, hypothesis }) => {
-  const axis = useMemo(() => days(start, end), [start, end]);
+type TimelineRow = Pick<PoolDispatchRow, 'date' | 'channel' | 'delivered' | 'sent'>;
+export const DualTimeline: React.FC<{ rows: TimelineRow[]; traffic: LpTrafficRow[]; lpFilters: LpFilters; lpBlocked: boolean; start: string; end: string; attribution?: React.ReactNode; hypothesis?: TimelineHypothesis; sfmcOnly?: boolean }> = ({ rows, traffic, lpFilters, lpBlocked, start, end, attribution, hypothesis, sfmcOnly = false }) => {
+  const axis = useMemo(() => {
+    const calendar = days(start, end);
+    return sfmcOnly && calendar[calendar.length - 1] !== end ? [...new Set(rows.map((row) => row.date))].sort() : calendar;
+  }, [start, end, rows, sfmcOnly]);
   const sfmc = useMemo(() => {
     const by = new Map<string, Record<string, number>>();
     for (const r of rows) {
@@ -68,7 +72,7 @@ export const DualTimeline: React.FC<{ rows: PoolDispatchRow[]; traffic: LpTraffi
     if (!hypothesis?.active) return base as Map<string, Record<string, number>>;
     return new Map([...base].map(([day, o]) => [day, hypothesis.reassign(day, o)]));
   }, [traffic, lpFilters, hypothesis]);
-  const sendDays = new Set(sfmc.keys());
+  const sendDays = new Set(sfmcOnly ? rows.filter((row) => row.sent).map((row) => row.date) : sfmc.keys());
   const max = (m: Map<string, Record<string, number>> | Map<string, Partial<Record<LpOrigin, number>>>) =>
     Math.max(1, ...[...m.values()].map((o) => Object.values(o).reduce<number>((a, b) => a + (b ?? 0), 0)));
   const sMax = max(sfmc);
@@ -83,8 +87,8 @@ export const DualTimeline: React.FC<{ rows: PoolDispatchRow[]; traffic: LpTraffi
         const total = Object.values(o).reduce((a, b) => a + b, 0);
         return (
           <div key={d} className={`relative flex h-full flex-col-reverse ${sendDays.has(d) ? 'bg-cyan-50/70' : ''}`} title={total ? `${dd(d)} · ${label}: ${nf(total)}` : undefined}>
-            {Object.entries(o).map(([k, v]) => <div key={k} style={{ height: `${(v / top) * 85}%`, background: colors[k] ?? '#cbd5e1' }} title={`${SERIES_LABEL[k] ?? k}: ${nf(Math.round(v))}`} />)}
-            {total > 0 && <span className="mb-0.5 text-center text-[9px] text-slate-500">{short(total)}</span>}
+            {Object.entries(o).map(([k, v]) => <div key={k} style={{ height: `${(v / top) * 85}%`, minHeight: sfmcOnly && v > 0 ? 1 : undefined, background: colors[k] ?? '#cbd5e1' }} title={`${SERIES_LABEL[k] ?? k}: ${nf(Math.round(v))}`} />)}
+            {total > 0 && <span className="mb-0.5 text-center text-[9px] text-slate-500">{sfmcOnly ? nf(total) : short(total)}</span>}
           </div>
         );
       })}
@@ -92,34 +96,42 @@ export const DualTimeline: React.FC<{ rows: PoolDispatchRow[]; traffic: LpTraffi
   );
 
   return (
-    <Card kicker="Linha do tempo · mesma régua de dias" title="Disparos e visitas à LP, dia a dia" description="Em cima o que o SFMC entregou, embaixo as sessões na LP. Os dias com disparo ficam destacados nas duas faixas.">
+    <Card kicker={sfmcOnly ? 'Medido SFMC · Linha do tempo' : 'Linha do tempo · mesma régua de dias'} title={sfmcOnly ? 'Entregas por dia e canal' : 'Disparos e visitas à LP, dia a dia'} description={sfmcOnly ? 'Entregas registradas pelo SFMC no período.' : 'Em cima o que o SFMC entregou, embaixo as sessões na LP. Os dias com disparo ficam destacados nas duas faixas.'}>
       <div className="overflow-x-auto px-5">
-        <div className="grid min-w-[720px] grid-cols-[110px_1fr] gap-x-3">
+        <div className="grid grid-cols-[110px_1fr] gap-x-3" style={{ minWidth: sfmcOnly ? Math.max(400, 110 + 48 * axis.length) : 720 }}>
           <div className="flex flex-col justify-center text-xs font-bold text-slate-600">SFMC<span className="text-[10px] font-medium text-slate-400">entregues por canal</span></div>
           {lane(sfmc, sMax, CHANNEL_COLORS, 'entregues')}
+          {!sfmcOnly && <>
           <div className="col-span-2 my-2 h-px bg-slate-200" />
           <div className="flex flex-col justify-center text-xs font-bold text-slate-600">GA4<span className="text-[10px] font-medium text-slate-400">sessões por origem</span></div>
           {lpOff
             ? <div className="flex h-32 items-center justify-center border-b border-slate-200 text-xs text-slate-500">{lpBlocked ? 'O GA4 não identifica BU. A faixa da LP só aparece com Afinz + Plurix.' : 'Visita não tem grupo nem célula: com esses filtros a faixa de sessões fica vazia.'}</div>
             : lane(lp as Map<string, Record<string, number>>, lMax, { ...ORIGIN_COLORS, ...HYP_COLORS }, 'sessões')}
+          </>}
           <div />
           <div className="grid gap-1 pt-1 text-center text-[10px] text-slate-400" style={grid}>{axis.map((d) => <span key={d}>{dd(d)}</span>)}</div>
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 px-5 py-3 text-[11px] text-slate-600">
-        {Object.entries(CHANNEL_COLORS).map(([k, c]) => <span key={k}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: c }} />{k}</span>)}
+        {Object.entries(CHANNEL_COLORS).filter(([channel]) => !sfmcOnly || rows.some((row) => row.channel === channel)).map(([k, c]) => <span key={k}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: c }} />{k}</span>)}
+        {!sfmcOnly && <>
         <span className="w-3" />
         {(Object.keys(ORIGIN_COLORS) as LpOrigin[]).map((k) => <span key={k}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: ORIGIN_COLORS[k] }} />{LP_ORIGIN_LABELS[k]}</span>)}
+        </>}
         {hypothesis?.active && <>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: HYP_COLORS.smsHyp }} />Direto como SMS (hipótese)</span>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: HYP_COLORS.whatsappHyp }} />Direto como WhatsApp (hipótese)</span>
         </>}
       </div>
       {attribution && <div className="px-5 pb-3">{attribution}</div>}
-      <p className="px-5 pb-4 text-[11px] text-slate-500">SFMC mede entregas da comunicação. GA4 mede sessões na LP. As duas faixas compartilham apenas a régua de datas.</p>
+      {!sfmcOnly && <p className="px-5 pb-4 text-[11px] text-slate-500">SFMC mede entregas da comunicação. GA4 mede sessões na LP. As duas faixas compartilham apenas a régua de datas.</p>}
     </Card>
   );
 };
+
+export function SfmcTimeline({ rows, start, end }: { rows: TimelineRow[]; start: string; end: string }) {
+  return <DualTimeline rows={rows} start={start} end={end} traffic={[]} lpFilters={{ start, end, origins: [], group: null, cell: null }} lpBlocked sfmcOnly />;
+}
 
 interface BarItem { label: string; value: number; color?: string; onClick?: () => void; hint?: string }
 
