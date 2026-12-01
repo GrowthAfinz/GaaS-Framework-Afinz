@@ -139,7 +139,7 @@ const tagStyle = (t: TagVocab) => (t.color ? { color: `color-mix(in srgb, ${t.co
 
 /* ---------- kanban da iniciativa ---------- */
 interface KanbanProps {
-  /** Abre a janela da Tarefa (a mesma de Tarefas e atividades). */
+  /** Abre a janela da Tarefa (a mesma de Tarefas e acompanhamento). */
   onOpenTask?: (id: string) => void;
   boards: DailyInitiative[]; boardId: string; focusWorkId: string | null; works: DailyWork[]; mentions: EntryLite[];
   projects: Map<string, DailyProject>; partners: DailyPartner[]; today: string; canEdit: boolean;
@@ -208,7 +208,7 @@ export function DailyKanbanModal(p: KanbanProps) {
     if (!w || w.status === status) return;
     if (status === 'bloqueada') { setBlocking({ work: w, reason: w.blocked_reason || '' }); return; }
     // Concluir exige critérios e evidência, que se registram na tela completa de Tarefas.
-    if (!(await save(w, { status })) && status === 'concluida') setError(e => `${e} Use "Abrir em Tarefas e atividades" para registrar.`);
+    if (!(await save(w, { status })) && status === 'concluida') setError(e => `${e} Use "Abrir em Tarefas e acompanhamento" para registrar.`);
   };
   const create = async () => {
     const title = adding.trim(); if (!board) return;
@@ -268,7 +268,7 @@ export function DailyKanbanModal(p: KanbanProps) {
             <p>{allWorks.length} {allWorks.length === 1 ? 'Tarefa' : 'Tarefas'}{works.length !== allWorks.length ? ` · ${works.length} no filtro` : ''} · arraste os cards entre colunas para mudar o status{p.canEdit ? '' : ' (somente leitura)'}</p>
           </div>
           <span style={{ flex: 1 }} />
-          <a className="cs-btn" href={tasksUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />Abrir em Tarefas e atividades</a>
+          <a className="cs-btn" href={tasksUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />Abrir em Tarefas e acompanhamento</a>
           <button className="dv-ib" aria-label="Fechar" onClick={p.onClose}><X /></button>
         </header>
         <nav className="dv-ktabs" role="tablist">

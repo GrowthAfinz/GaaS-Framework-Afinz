@@ -11,7 +11,7 @@ export interface DailyProject {
 }
 export interface DailyEntry {
   id: string; day: string; project_id: string; body: string; tag_keys: string[]; responsible_id: string | null; follower_ids: string[];
-  /** Trabalhos de Tarefas e atividades citados neste registro (growth_development_tasks.id). */
+  /** Trabalhos de Tarefas e acompanhamento citados neste registro (growth_development_tasks.id). */
   work_ids?: string[];
   /** BU/parceiro do registro (opcional). Vazio = vale o do projeto. */
   partner_keys?: string[];

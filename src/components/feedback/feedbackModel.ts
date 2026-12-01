@@ -168,7 +168,7 @@ export const LEARNING_SECTION_LABELS: Record<string, string> = {
   structure: 'Estrutura CRM',
   vault: 'Wiki',
   corrections: 'Correções e melhorias',
-  investigations: 'Tarefas e atividades',
+  investigations: 'Tarefas e acompanhamento',
   'report-live': 'Report Live',
   bets: 'Apostas',
   outcomes: 'Outcomes',

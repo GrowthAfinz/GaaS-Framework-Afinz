@@ -1,5 +1,5 @@
 /**
- * Janela da Tarefa: a mesma em Tarefas e atividades, no kanban da Visão Daily e na Wiki (decisão de 17/11/2026).
+ * Janela da Tarefa: a mesma em Tarefas e acompanhamento, no kanban da Visão Daily e na Wiki (decisão de 17/11/2026).
  * Abre por cima da tela (fundo escurecido), fecha com Esc, botão ou clique fora e devolve o foco ao card.
  * Sub Tarefas são itens de checklist: caixa, título, responsável e prazo; grupos renomeáveis; um clique conclui.
  */
