@@ -50,6 +50,7 @@ export async function createRulerManagementPlan(plan: RulerManagementPlan): Prom
 
 const strategyFromRow = (row: Record<string, any>, ruler?: Record<string, any>): EmailStrategy => ({
   id: row.id, rulerStrategyId: row.ruler_strategy_id ?? undefined, rulerName: ruler?.name ?? undefined, rulerProduct: ruler?.product ?? undefined,
+  suggestedCopy: row.suggested_copy && Array.isArray(row.suggested_copy.subjects) ? row.suggested_copy : undefined,
   businessFront: ruler?.business_front ?? undefined, journeyFamily: ruler?.journey_family ?? ruler?.ruler_family ?? undefined,
   journeyType: ruler?.journey_type ?? ruler?.name ?? undefined,
   campaignGroupId: row.campaign_group_id, partner: row.partner, segment: row.segment,

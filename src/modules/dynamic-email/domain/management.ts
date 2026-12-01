@@ -4,12 +4,29 @@ export type CertificationStatus = 'not_tested' | 'test_pending' | 'certified' | 
 export type JourneyFamily = 'Aquisição' | 'Ciclo de Vida' | 'Rentabilização' | string;
 export interface JourneyContext { family: JourneyFamily; type: string }
 
+/** Copy sugerida para o e-mail, exibida como preview de referência no Plano de Comunicação. */
+export interface SuggestedCopy {
+  subjects: string[];
+  preheader?: string;
+  title1?: string;
+  copy1?: string;
+  cta1?: string;
+  title2?: string;
+  copy2?: string;
+  cta2?: string;
+  showcase?: string[];
+  legal?: string;
+  role?: string;
+  theme?: { network?: string; card?: string; background?: string; accent?: string; cta?: string; title?: string; cardLine?: string };
+}
+
 export interface EmailStrategy {
   id: string;
   rulerStrategyId?: string;
   rulerName?: string;
   /** Produto da régua (ex.: Nosso Pay Visa Platinum): escolhe a ficha quando o parceiro tem mais de uma. */
   rulerProduct?: string;
+  suggestedCopy?: SuggestedCopy;
   businessFront?: 'acquisition' | 'monetization';
   journeyFamily?: JourneyFamily;
   journeyType?: string;

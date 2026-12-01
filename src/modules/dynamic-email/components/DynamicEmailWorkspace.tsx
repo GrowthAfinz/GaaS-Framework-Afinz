@@ -1,4 +1,5 @@
 import { PoolEmailEditor } from './PoolEmailEditor';
+import { SuggestedEmailPanel } from './SuggestedEmailPreview';
 import { PoolAudienceControls } from './PoolAudienceControls';
 import { PoolOfferLibrary } from './PoolOfferLibrary';
 import { PoolCampaignReview } from './PoolCampaignReview';
@@ -2065,7 +2066,7 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
   const [planSection, setPlanSection] = useState<NonNullable<PlanLink['section']>>(entry.email ? 'reguas' : initialLink?.section ?? (entry.ruler ? 'reguas' : 'ficha'));
   const [catalogQuery, setCatalogQuery] = useState('');
   const [editingContext, setEditingContext] = useState(false);
-  const [detailTab, setDetailTab] = useState<'plan' | 'comparison' | 'rules'>('plan');
+  const [detailTab, setDetailTab] = useState<'plan' | 'suggestion' | 'comparison' | 'rules'>('plan');
   const [density, setDensity] = useState<'compact' | 'cozy'>(() => { try { return localStorage.getItem('gaas-plano-density-v1') === 'cozy' ? 'cozy' : 'compact'; } catch { return 'compact'; } });
   useEffect(() => { try { localStorage.setItem('gaas-plano-density-v1', density); } catch { /* ignore */ } }, [density]);
   const [editAll, setEditAll] = useState(false);
@@ -2260,6 +2261,9 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
         {planSection === 'ficha' && (editingContext && productContext
           ? <ProductRecap key={productContext.id} context={productContext} guardrails={productRecapGuardrails} onSaved={(saved) => { onSavedContext(saved); setEditingContext(false); }} onSavedGuardrail={onSavedGuardrail} onCancel={() => setEditingContext(false)}/>
           : <div className="space-y-4">
+            {rulerOptions.length > 0 && <div className="space-y-2" aria-label="Réguas vinculadas">
+              {rulerOptions.map((segment) => <button key={segment} type="button" onClick={() => openRuler(segment)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left text-sm hover:border-cyan-300 hover:bg-cyan-50"><span><b>{segmentDisplayLabel(segment)}</b>{' '}<span className="ml-2 text-slate-500">Régua vinculada</span></span><ChevronRight size={16}/></button>)}
+            </div>}
             {productContext ? <>
               <div className="rounded-xl border border-cyan-100 bg-cyan-50/70 p-4">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-cyan-900">Proposta de valor</h3>
@@ -2273,9 +2277,6 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
               {productContext.differentiators.length > 0 && <details className="rounded-lg border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-bold">Diferenciais</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">{productContext.differentiators.map((item, index) => <li key={index}>{item}</li>)}</ul></details>}
               <details className="rounded-lg border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-bold">Fontes e evidências</summary><p className="mt-2 whitespace-pre-line text-slate-700">{productContext.provenance || 'Proveniência ainda não cadastrada.'}</p>{productContext.sourceUrl && <a href={productContext.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-cyan-800 underline">Abrir fonte</a>}</details>
             </> : <p className="text-sm text-slate-600">Nenhuma ficha cadastrada para {activeProduct}.</p>}
-            {rulerOptions.length > 0 && <div className="space-y-2" aria-label="Réguas vinculadas">
-              {rulerOptions.map((segment) => <button key={segment} type="button" onClick={() => openRuler(segment)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left text-sm hover:border-cyan-300 hover:bg-cyan-50"><span><b>{segmentDisplayLabel(segment)}</b>{' '}<span className="ml-2 text-slate-500">Régua vinculada</span></span><ChevronRight size={16}/></button>)}
-            </div>}
           </div>)}
 
         {planSection === 'beneficios' && (productContext
@@ -2323,7 +2324,7 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
                 <button type="button" onClick={() => void save()} disabled={saving || !dirty} className="rounded-lg bg-[#07595b] px-3 py-1.5 text-xs font-bold text-white outline-none transition hover:bg-[#064c4e] focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-40"><Save className="mr-1 inline" size={13}/>{saving ? 'Salvando…' : dirty ? 'Salvar versão' : 'Salvo'}</button>
               </div>
             </div>
-            <div className="mt-1.5 flex items-center gap-1" role="tablist" aria-label="Detalhes do e-mail">{([['plan', 'Plano'], ['comparison', campaignMode?'Planejado × conteúdo atual':'Planejado × executado'], ['rules', 'Regras aplicáveis']] as const).map(([id, label]) => <button type="button" role="tab" aria-selected={detailTab === id} key={id} onClick={() => setDetailTab(id)} className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${detailTab === id ? 'bg-cyan-50 text-cyan-900' : 'text-slate-500 hover:bg-slate-50'}`}>{label}</button>)}</div>
+            <div className="mt-1.5 flex items-center gap-1" role="tablist" aria-label="Detalhes do e-mail">{([['plan', 'Plano'], ...(draft.suggestedCopy ? [['suggestion', 'Sugestão']] as const : []), ['comparison', campaignMode?'Planejado × conteúdo atual':'Planejado × executado'], ['rules', 'Regras aplicáveis']] as const).map(([id, label]) => <button type="button" role="tab" aria-selected={detailTab === id} key={id} onClick={() => setDetailTab(id)} className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${detailTab === id ? 'bg-cyan-50 text-cyan-900' : 'text-slate-500 hover:bg-slate-50'}`}>{label}</button>)}</div>
           </header>
           <div className={scrollBox}>
             {message && <div role="status" className="m-3 mb-0 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs text-cyan-900">{message}</div>}
@@ -2333,6 +2334,7 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
                   <div className="flex items-center justify-between px-1.5 pb-1"><span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Ficha do plano · clique numa linha para editar</span><button type="button" onClick={() => setEditAll(true)} className="rounded-md border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-cyan-300 hover:text-cyan-800"><Pencil size={11} className="mr-1 inline"/>Editar tudo</button></div>
                   {PLAN_FIELDS.map((field) => <FichaRow key={field.key} field={field} draft={draft} density={density} editing={editingField === field.key} onEdit={() => setEditingField(field.key)} onDone={() => setEditingField(null)} update={update}/>)}
                 </div>)}
+            {detailTab === 'suggestion' && <SuggestedEmailPanel strategy={draft}/>}
             {detailTab === 'comparison' && <>{campaignMode&&<div className="p-3 pb-0"><PoolAudienceControls movimento={vdvData.movimento} version={briefingByGroup.get(draft.campaignGroupId)?.__editor?.contentVersion??vdvSample.ID_VERSAO_OFERTAS} sample={vdvSample} onChange={onVdvSample} today={today} onDate={onDate}/></div>}<PlannedExecutedComparison strategy={draft} briefing={briefingByGroup.get(draft.campaignGroupId)} pool={{data:vdvData,sample:vdvSample,today}}/></>}
             {detailTab === 'rules' && <div className="space-y-2 p-3"><p className="text-[10px] text-slate-400">Consulte a aba <b>Benefícios e regras</b> para editar as orientações da ficha.</p><GuardrailList contexts={contexts} guardrails={guardrails} partner={draft.partner}/></div>}
           </div>
