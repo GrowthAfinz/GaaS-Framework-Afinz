@@ -12,6 +12,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
+import { isCreditBases } from '../../gaas/creditBases';
 import { CellPopover } from './CellPopover';
 import { useNotionEdit } from './editContext';
 import { OptionList } from './OptionList';
@@ -148,6 +149,15 @@ export const PropertyCell: React.FC<PropertyCellProps> = ({
           >
             {selectedNames.length ? selectedNames.map((name) => {
               const opt = options.find((o) => o.name === name);
+              if (compact && databaseId && isCreditBases(databaseId) && ['prop_partner', 'prop_status'].includes(property.id)) {
+                const partnerColors: NotionColor[] = ['blue', 'green', 'purple', 'orange', 'pink', 'yellow'];
+                const color = opt?.creditColor ?? opt?.color ?? (property.id === 'prop_partner'
+                  ? partnerColors[Array.from(name.toLowerCase()).reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % partnerColors.length, 0)]
+                  : 'gray');
+                return <span key={name} title={name} className={`inline-flex min-w-0 items-center gap-1.5 rounded-full px-2 py-0.5 ${COLOR_CLASSES[color]}`}>
+                  <span className={`nt-status-dot nt-dot-${color}`} /><span className="truncate">{name}</span>
+                </span>;
+              }
               if (compact) return <span key={name} title={name} className="flex min-w-0 items-center gap-1.5">
                 {property.type === 'status' && <span className={`nt-status-dot nt-dot-${opt?.color || 'gray'}`} />}
                 <span className="truncate">{name}</span>

@@ -87,6 +87,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   cardFooter,
   cardHides,
 }) => {
+  const [columnSettingsHost, setColumnSettingsHost] = useState<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [showAddViewMenu, setShowAddViewMenu] = useState(false);
@@ -113,13 +114,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
   // Filtros, ordenação e agrupamento ficam salvos na visão (valem para o time todo).
   const viewRows = useMemo(() => {
-    const rows = applyView(database.rows, currentView, database.properties, users, searchQuery);
+    const rows = applyView(database.rows, currentView, database.properties, users, searchQuery, creditBases);
     // Ordem manual (arrastando na tabela) quando a visão não tem ordenação por coluna.
     const order = currentView.rowOrder;
     if (!order?.length || (currentView.sorts || []).length) return rows;
     const pos = new Map(order.map((id, i) => [id, i]));
     return [...rows].sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9));
-  }, [database.rows, database.properties, currentView, users, searchQuery]);
+  }, [database.rows, database.properties, currentView, users, searchQuery, creditBases]);
   // Filtro rápido (chips): por padrão tudo ligado, menos o que vem escondido (ex.: GaaS).
   const qfProp = quickFilter ? database.properties.find((p) => p.id === quickFilter.propertyId) : undefined;
   const qfAll = qfProp?.options?.map((o) => o.name) || [];
@@ -288,11 +289,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             <Search size={13} className="text-[var(--notion-text-muted)]" />
             <input
               type="text"
-              placeholder={creditBases ? 'Buscar pedido' : 'Buscar…'}
+              placeholder={creditBases ? 'Buscar base' : 'Buscar…'}
+              aria-label={creditBases ? 'Buscar base' : 'Buscar'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-28 sm:w-36 bg-transparent focus:outline-none text-[var(--notion-text)] placeholder-[var(--notion-text-muted)]"
+              className="w-32 sm:w-44 bg-transparent focus:outline-none text-[var(--notion-text)] placeholder-[var(--notion-text-muted)]"
             />
+            {searchQuery && <button type="button" aria-label="Limpar busca" onClick={() => setSearchQuery('')}><X size={12} /></button>}
           </div>
 
           {/* Filtro */}
@@ -302,6 +305,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             </button>
             {menu === 'filter' && (
               <div className={menuBox}>
+                {!filterProp && <div className="px-2 py-1 font-semibold">Filtrar por</div>}
                 {!filterProp ? filterable.map((p) => (
                   <button key={p.id} className={item} onClick={() => setFilterProp(p.id)}>
                     <span className="flex-1">{p.name}</span>
@@ -336,6 +340,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             </button>
             {menu === 'sort' && (
               <div className={menuBox}>
+                <div className="px-2 py-1 font-semibold">Ordenar por</div>
                 {database.properties.map((p) => {
                   const on = sort?.propertyId === p.id;
                   return (
@@ -387,6 +392,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     <span>{p.name}</span>
                   </button>
                 ))}
+                {creditBases && currentView.type === "table" && <div ref={setColumnSettingsHost} />}
               </div>
             )}
           </div>
@@ -401,7 +407,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             onClick={() => addRowWithQuick()}
             className="flex items-center gap-1 px-2.5 py-1 rounded bg-cyan-700 hover:bg-cyan-800 text-white font-medium text-xs transition-colors shadow-xs"
           >
-            <Plus size={14} /> {creditBases ? 'Novo pedido' : 'Novo'}
+            <Plus size={14} /> {creditBases ? 'Nova base' : 'Novo'}
           </button>}
         </div>
       </div>
@@ -448,6 +454,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           key={`${layoutKey}.${currentView.id}`}
           layoutKey={layoutKey && `${layoutKey}.${currentView.id}`}
           visiblePropertyIds={visible}
+          columnSettingsHost={columnSettingsHost}
           database={database}
           filteredRows={filteredRows}
           users={users}

@@ -79,6 +79,7 @@ export type PropertyType =
   | 'created_time';
 
 export interface SelectOption {
+  creditColor?: NotionColor;
   id: string;
   name: string;
   color: NotionColor;

@@ -15,7 +15,7 @@ export const GAAS_TEMPLATES: TemplateDefinition[] = [
   {
     id: 'gaas_credit_bases', name: CREDIT_BASES_TITLE, category: 'Operação', icon: '🏷️',
     cover: cover('#0e7490', '#2563eb'),
-    description: 'Acompanhe pedidos de compra, transferência, whitelist e validade na tabela e no Kanban.',
+    description: 'Acompanhe bases em compra, transferência, whitelist e validade na tabela e no Kanban.',
     tags: ['IN', 'Crédito'],
     createData: () => ({ pageTitle: CREDIT_BASES_TITLE, icon: '🏷️', cover: '', blocks: [], database: creditBasesDatabase() }),
   },

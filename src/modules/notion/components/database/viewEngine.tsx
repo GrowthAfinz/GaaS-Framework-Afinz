@@ -27,11 +27,15 @@ export function displayValue(prop: DatabaseProperty | undefined, value: unknown,
 }
 
 /** Filtros: mesma propriedade soma (OU), propriedades diferentes cruzam (E). */
-export function applyView(rows: DatabaseRow[], view: DatabaseViewConfig, props: DatabaseProperty[], users: NotionUser[], search: string): DatabaseRow[] {
+export function applyView(rows: DatabaseRow[], view: DatabaseViewConfig, props: DatabaseProperty[], users: NotionUser[], search: string, compactSearch = false): DatabaseRow[] {
   let out = rows;
   if (search.trim()) {
-    const q = norm(search.trim());
-    out = out.filter(r => Object.entries(r.properties).some(([k, v]) => norm(displayValue(props.find(p => p.id === k), v, users)).includes(q)));
+    const normalizeSearch = (value: string) => compactSearch ? norm(value).replace(/\s+/g, '') : norm(value);
+    const q = normalizeSearch(search.trim());
+    out = out.filter(row => Object.entries(row.properties).some(([key, value]) => {
+      const property = props.find(prop => prop.id === key);
+      return (!compactSearch || property) && normalizeSearch(displayValue(property, value, users)).includes(q);
+    }));
   }
   const byProp = new Map<string, DatabaseFilter[]>();
   for (const f of view.filters || []) byProp.set(f.propertyId, [...(byProp.get(f.propertyId) || []), f]);
@@ -73,7 +77,10 @@ export function PropertyChip({ prop, value, users }: { prop: DatabaseProperty; v
   if (value == null || value === '' || (Array.isArray(value) && !value.length)) return null;
   if (prop.type === 'select' || prop.type === 'status' || prop.type === 'multi_select') {
     const names = Array.isArray(value) ? value : [value];
-    return <>{names.map(n => <span key={String(n)} className={`px-1.5 py-0.5 rounded font-medium ${CHIP_COLORS[prop.options?.find(o => o.name === n)?.color || 'default']}`}>{String(n)}</span>)}</>;
+    return <>{names.map(n => {
+      const option = prop.options?.find(o => o.name === n);
+      return <span key={String(n)} className={`px-1.5 py-0.5 rounded font-medium ${CHIP_COLORS[option?.creditColor ?? option?.color ?? 'default']}`}>{String(n)}</span>;
+    })}</>;
   }
   if (prop.type === 'person') {
     const u = users.find(x => x.id === value);
