@@ -231,6 +231,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({ onMouseEnter, isFilt
             title: 'Comunicações',
             direct: false,
             items: [
+                { id: 'comunicacoes-plano', label: 'Plano de Comunicação', icon: ClipboardList, onClick: () => navigateToTab('comunicacoes-plano') },
                 { id: 'comunicacoes-cadastro', label: 'Cadastro e Templates', icon: LayoutGrid, onClick: () => navigateToTab('comunicacoes-cadastro') },
                 { id: 'comunicacoes-fluxo', label: 'Fluxo de Jornada', icon: GitBranch, onClick: () => navigateToTab('comunicacoes-fluxo') },
                 { id: 'comunicacoes-performance', label: 'Performance do Conteúdo', icon: BarChart3, onClick: () => navigateToTab('comunicacoes-performance') },

@@ -21,7 +21,7 @@ import { OriginacaoB2CView } from './components/OriginacaoB2CView';
 import { FunilAquisicaoView } from './components/FunilAquisicaoView';
 import { CommunicationsView } from './components/communications/CommunicationsView';
 import { AppsFlyerAuditView } from './components/communications/appsflyer-audit/AppsFlyerAuditView';
-import { DynamicEmailWorkspace } from './modules/dynamic-email/components/DynamicEmailWorkspace';
+import { DynamicEmailWorkspace, CommunicationPlanWorkspace } from './modules/dynamic-email/components/DynamicEmailWorkspace';
 import { DisparoExplorer } from './components/explorer/DisparoExplorer';
 import { useFrameworkData } from './hooks/useFrameworkData';
 import { useAdvancedFilters } from './hooks/useAdvancedFilters';
@@ -316,7 +316,7 @@ function App() {
   const resultados = useResultadosMetrics(filteredData);
 
   const hasData = Object.keys(data).length > 0 || Object.keys(rentabilizacaoData).length > 0;
-  const canRenderWithoutFrameworkData = activeTab === 'relatorio-seguros' || activeTab === 'relatorio-pool-visa' || activeTab === 'aprendizado-growth' || activeTab === 'operacao' || activeTab === 'comunicacoes' || activeTab === 'comunicacoes-cadastro' || activeTab === 'comunicacoes-fluxo';
+  const canRenderWithoutFrameworkData = activeTab === 'comunicacoes-plano' || activeTab === 'relatorio-seguros' || activeTab === 'relatorio-pool-visa' || activeTab === 'aprendizado-growth' || activeTab === 'operacao' || activeTab === 'comunicacoes' || activeTab === 'comunicacoes-cadastro' || activeTab === 'comunicacoes-fluxo';
 
   if (import.meta.env.DEV && urlHash === '#funil-preview') {
     return (
@@ -616,12 +616,13 @@ function App() {
                   <CommunicationsView mode="appsflyer-audit" />
                 </PageTransition>
               )}
+              {activeTab === 'comunicacoes-plano' && <PageTransition><CommunicationPlanWorkspace /></PageTransition>}
               {activeTab === 'comunicacoes-email-dinamico' && (
                 <PageTransition>
                   <DynamicEmailWorkspace />
                 </PageTransition>
               )}
-              {!['operacao', 'launch', 'resultados', 'jornada', 'framework', 'explorador', 'orientador', 'configuracoes', 'originacao-b2c', 'funil-aquisicao', 'midia-paga', 'relatorio', 'relatorio-seguros', 'relatorio-pool-visa', 'aprendizado-growth', 'comunicacoes', 'comunicacoes-cadastro', 'comunicacoes-performance', 'comunicacoes-fluxo', 'comunicacoes-appsflyer-auditoria', 'comunicacoes-email-dinamico'].includes(activeTab) && (
+              {!['operacao', 'launch', 'resultados', 'jornada', 'framework', 'explorador', 'orientador', 'configuracoes', 'originacao-b2c', 'funil-aquisicao', 'midia-paga', 'relatorio', 'relatorio-seguros', 'relatorio-pool-visa', 'aprendizado-growth', 'comunicacoes', 'comunicacoes-cadastro', 'comunicacoes-performance', 'comunicacoes-fluxo', 'comunicacoes-appsflyer-auditoria', 'comunicacoes-email-dinamico', 'comunicacoes-plano'].includes(activeTab) && (
                 <div className="flex items-center justify-center h-full text-slate-500">
                   <p>Aba desconhecida: {activeTab}. Redirecionando...</p>
                 </div>

@@ -5,9 +5,13 @@ describe('links do Plano de Comunicação', () => {
   it('preserva a seleção completa na ida e volta, inclusive o ID do e-mail', () => {
     const state: PlanLink = {
       mode: 'strategy', front: 'acquisition', partner: 'super-nosso',
-      product: 'nosso-pay-visa-platinum', ruler: 'crm-platinum', email: 'Email+123/02',
+      product: 'nosso-pay-visa-platinum', ruler: 'crm-platinum', email: 'Email+123/02', section: 'reguas',
     };
-    expect(parsePlanLink(buildPlanLink(state))).toEqual(state);
+    const search = buildPlanLink(state, '?view=comunicacoes-email-dinamico&fabrica=plano&origem=trello');
+    expect(search).toContain('view=comunicacoes-plano');
+    expect(search).toContain('origem=trello');
+    expect(search).not.toContain('fabrica=');
+    expect(parsePlanLink(search)).toEqual(state);
   });
 
   it('normaliza acentos, maiúsculas e espaços nos nomes', () => {

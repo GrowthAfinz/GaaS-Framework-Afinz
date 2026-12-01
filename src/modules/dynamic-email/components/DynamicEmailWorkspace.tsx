@@ -315,10 +315,14 @@ export const DynamicEmailWorkspace: React.FC = () => {
   const [template, setTemplate] = useState(() => initialSlotsRef.current.find((slot) => slot.isPrincipal)?.source ?? initialSlotsRef.current[0].source);
   const [savedTemplate, setSavedTemplate] = useState(() => initialSlotsRef.current.find((slot) => slot.isPrincipal)?.source ?? initialSlotsRef.current[0].source);
   const [templateSyncState, setTemplateSyncState] = useState('Carregando catálogo compartilhado…');
-  const [planEntry, setPlanEntry] = useState(() => parsePlanLink(typeof window === 'undefined' ? '' : window.location.search));
+  const [planEntry, setPlanEntry] = useState<PlanLink>(() => {
+    const entry = parsePlanLink(typeof window === 'undefined' ? '' : window.location.search);
+    return entry.mode === 'strategy' ? { mode: 'briefings' } : entry;
+  });
   const mode = planEntry.mode;
   const [vdvDirty,setVdvDirty] = useState(false);
-  const setMode = (next: typeof mode, target: PlanLink = { mode: next }) => {
+  const setMode = (next: typeof mode) => {
+    const target: PlanLink = { mode: next };
     if (next === mode) return;
     replaceFactoryUrl(target);
     setPlanEntry(target);
@@ -360,8 +364,6 @@ export const DynamicEmailWorkspace: React.FC = () => {
   const [reviewSuggestions, setReviewSuggestions] = useState<ExternalSuggestion[]>([]);
   const [rulers, setRulers] = useState<RulerStrategy[]>([]);
   const [factorySegments, setFactorySegments] = useState<EmailFactorySegment[]>([]);
-  const [planDataReady, setPlanDataReady] = useState(false);
-  const [briefingsReady, setBriefingsReady] = useState(false);
   const [managementState, setManagementState] = useState('Carregando camada gerencial…');
   const [assets, setAssets] = useState<EmailAsset[]>([]);
   const [legalTexts, setLegalTexts] = useState<LegalText[]>([]);
@@ -485,7 +487,6 @@ export const DynamicEmailWorkspace: React.FC = () => {
     if (reviewsResult.status === 'fulfilled') { setReviewRuns(reviewsResult.value.runs); setReviewSuggestions(reviewsResult.value.suggestions); }
     if (rulersResult.status === 'fulfilled') setRulers(rulersResult.value);
     if (segmentsResult.status === 'fulfilled') setFactorySegments(segmentsResult.value);
-    setPlanDataReady(true);
     setManagementState([strategiesResult, governanceResult, reviewsResult].every((result) => result.status === 'fulfilled') ? 'Sincronizado com o GaaS' : 'Parte da camada gerencial ainda não está disponível');
   };
   useEffect(() => { void refreshManagement(); }, []);
@@ -519,7 +520,6 @@ export const DynamicEmailWorkspace: React.FC = () => {
       setTemplateSlots(ensureVdvTemplate(effectiveSharedTemplates)); setPrincipalTemplateId(principal.id); setSelectedTemplateId(principal.id); setTemplate(principal.source); setSavedTemplate(principal.source);
       setTemplateSyncState('Compartilhado com todos os usuários');
     } else setTemplateSyncState('Cache local — falha ao sincronizar templates');
-    setBriefingsReady(true);
     setSyncState(briefings.status === 'fulfilled' ? 'Sincronizado com o GaaS' : 'Rascunho local — não sincronizado');
   }); void refreshTaxonomy(); }, []);
   const activeRows = useMemo(() => rows.filter((row) => row.__meta.status !== 'archived'), [rows]);
@@ -1142,7 +1142,6 @@ export const DynamicEmailWorkspace: React.FC = () => {
         <div className="ml-auto flex max-w-full min-w-0 flex-col items-end gap-2">
           <div className="flex max-w-full flex-wrap items-center rounded-xl bg-white/10 p-1" role="tablist" aria-label="Área da Fábrica de E-mails">
             <a role="tab" aria-selected={mode === 'briefings'} href={factoryHref({ mode: 'briefings' })} onClick={onTabLinkClick(() => setMode('briefings'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'briefings' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>E-mails</a>
-            <a role="tab" aria-selected={mode === 'strategy'} href={factoryHref({ mode: 'strategy' })} onClick={onTabLinkClick(() => setMode('strategy'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'strategy' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Plano de Comunicação</a>
             <a role="tab" aria-selected={mode === 'prompt'} href={factoryHref({ mode: 'prompt' })} onClick={onTabLinkClick(() => setMode('prompt'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'prompt' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Prompt e IA</a>
             <a role="tab" aria-selected={mode === 'reviews'} href={factoryHref({ mode: 'reviews' })} onClick={onTabLinkClick(() => setMode('reviews'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'reviews' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Revisões</a>
             <a role="tab" aria-selected={mode === 'library'} href={factoryHref({ mode: 'library' })} onClick={onTabLinkClick(() => setMode('library'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'library' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}><Images className="mr-1.5 inline" size={14}/>Biblioteca de ativos</a>
@@ -1169,7 +1168,7 @@ export const DynamicEmailWorkspace: React.FC = () => {
       </div>
     </header>
 
-    {mode === 'prompt' ? <PromptAiWorkspace context={{ briefings: rows, emailStrategies, rulers, productContexts, productGuardrails, assets, templates: templateSlots }} onSave={async (text,file,sha256,choices) => { const saved = await saveEmailInputDrafts(text,file,sha256,choices,rows); const fresh = await loadBriefings(); setRows(fresh); await refreshManagement(); return saved; }} onOpen={(id) => { setSelectedId(id); setMode('briefings'); }}/> : mode === 'strategy' ? (!planDataReady || !briefingsReady) ? <p role="status" className="p-3 text-sm text-slate-600">Carregando Plano de Comunicação…</p> : <StrategyWorkspace initialLink={planEntry} rulers={rulers} vdvData={vdvData} vdvSample={vdvSample} onVdvSample={setVdvSample} today={previewSendDate} onDate={setPreviewSendDate} initialRow={selected} strategies={emailStrategies} contexts={productContexts} guardrails={productGuardrails} rows={rows} syncState={managementState} onRefresh={() => void refreshManagement()} onSaved={(saved) => setEmailStrategies((current) => current.map((item) => item.id === saved.id ? saved : item))} onSavedContext={(saved) => setProductContexts((current) => current.map((item) => item.id === saved.id ? saved : item))} onSavedGuardrail={(saved) => setProductGuardrails((current) => current.map((item) => item.id === saved.id ? saved : item))}/> : mode === 'reviews' ? <ExternalReviewWorkspace aiContext={{ briefings: rows, emailStrategies, rulers, segments: factorySegments, productContexts, productGuardrails, assets, legalTexts, templates: templateSlots, signatureSettings, reviewRuns, reviewSuggestions, defaultPartner: selected?.__meta.partner }} runs={reviewRuns} suggestions={reviewSuggestions} syncState={managementState} onRefresh={() => void refreshManagement()} onDecide={async (id, status) => { await decideExternalSuggestion(id, status); await refreshManagement(); }}/> : mode === 'template' ? <TemplateSourceWorkspace slots={templateSlots} selectedId={effectiveSelectedId} principalId={effectivePrincipalId} source={template} syncState={templateSyncState} fileRef={templateFileRef} onSelect={selectTemplateSlot} onSourceChange={setTemplate} onRename={(id, name) => setTemplateSlots((current) => current.map((slot) => slot.id === id ? { ...slot, name } : slot))} onSave={() => void saveTemplate()} onCreate={() => void createTemplateSlot()} onUpload={(file) => void uploadTemplate(file)} onDuplicate={(id) => void duplicateTemplateSlot(id)} onDelete={(id) => void deleteTemplateSlot(id)} onMakePrincipal={(id) => void makeTemplatePrincipal(id)}/> : mode === 'topo' ? <TopoV10Workspace variants={headerVariants} onVariantsChange={setHeaderVariants} assets={partnerAssets} onAssetsChange={setPartnerAssets} offers={poolOffers} onOffersChange={setPoolOffers} signatureSettings={signatureSettings} onAnnounce={setAnnouncement}/> : mode === 'library' ? <div><div className="mt-3 flex gap-1 rounded-xl border border-slate-200 bg-white p-1">{([['images','Imagens'],['offers','Ofertas Visa']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={libraryView===id} onClick={()=>setLibraryView(id)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${libraryView===id?'bg-cyan-50 text-cyan-900':'text-slate-500'}`}>{label}</button>)}</div>{libraryView==='images'?<AssetLibrary assets={assets} setAssets={setAssets} taxonomy={taxonomy}/>:<PoolOfferLibrary assets={assets} data={vdvData} onChange={data=>{setVdvData(data);setVdvDirty(true);}} today={previewSendDate} saving={catalogSaving} message={catalogMessage} onSave={()=>void savePoolCatalog()}/>}</div> :
+    {mode === 'prompt' ? <PromptAiWorkspace context={{ briefings: rows, emailStrategies, rulers, productContexts, productGuardrails, assets, templates: templateSlots }} onSave={async (text,file,sha256,choices) => { const saved = await saveEmailInputDrafts(text,file,sha256,choices,rows); const fresh = await loadBriefings(); setRows(fresh); await refreshManagement(); return saved; }} onOpen={(id) => { setSelectedId(id); setMode('briefings'); }}/> : mode === 'reviews' ? <ExternalReviewWorkspace aiContext={{ briefings: rows, emailStrategies, rulers, segments: factorySegments, productContexts, productGuardrails, assets, legalTexts, templates: templateSlots, signatureSettings, reviewRuns, reviewSuggestions, defaultPartner: selected?.__meta.partner }} runs={reviewRuns} suggestions={reviewSuggestions} syncState={managementState} onRefresh={() => void refreshManagement()} onDecide={async (id, status) => { await decideExternalSuggestion(id, status); await refreshManagement(); }}/> : mode === 'template' ? <TemplateSourceWorkspace slots={templateSlots} selectedId={effectiveSelectedId} principalId={effectivePrincipalId} source={template} syncState={templateSyncState} fileRef={templateFileRef} onSelect={selectTemplateSlot} onSourceChange={setTemplate} onRename={(id, name) => setTemplateSlots((current) => current.map((slot) => slot.id === id ? { ...slot, name } : slot))} onSave={() => void saveTemplate()} onCreate={() => void createTemplateSlot()} onUpload={(file) => void uploadTemplate(file)} onDuplicate={(id) => void duplicateTemplateSlot(id)} onDelete={(id) => void deleteTemplateSlot(id)} onMakePrincipal={(id) => void makeTemplatePrincipal(id)}/> : mode === 'topo' ? <TopoV10Workspace variants={headerVariants} onVariantsChange={setHeaderVariants} assets={partnerAssets} onAssetsChange={setPartnerAssets} offers={poolOffers} onOffersChange={setPoolOffers} signatureSettings={signatureSettings} onAnnounce={setAnnouncement}/> : mode === 'library' ? <div><div className="mt-3 flex gap-1 rounded-xl border border-slate-200 bg-white p-1">{([['images','Imagens'],['offers','Ofertas Visa']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={libraryView===id} onClick={()=>setLibraryView(id)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${libraryView===id?'bg-cyan-50 text-cyan-900':'text-slate-500'}`}>{label}</button>)}</div>{libraryView==='images'?<AssetLibrary assets={assets} setAssets={setAssets} taxonomy={taxonomy}/>:<PoolOfferLibrary assets={assets} data={vdvData} onChange={data=>{setVdvData(data);setVdvDirty(true);}} today={previewSendDate} saving={catalogSaving} message={catalogMessage} onSave={()=>void savePoolCatalog()}/>}</div> :
     <main className="pt-4">
       {importMessages.length > 0 && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">{importMessages.map((message) => <div key={message}>{message}</div>)}</div>}
 
@@ -1232,7 +1231,7 @@ export const DynamicEmailWorkspace: React.FC = () => {
 
         {briefingBoxOpen && <ResizeHandle label="Ajustar largura da Caixa de briefings" onPointerDown={startColDrag(0)} onReset={resetCols}/>}
 
-        {poolReviewVersion ? <PoolCampaignReview rows={activeRows.filter(r=>r.__editor?.contentVersion===poolReviewVersion)} data={vdvData} sample={vdvSample} today={previewSendDate} templates={templateSlots} onClose={()=>setPoolReviewVersion('')} onOpen={(id,sample)=>{setVdvSample(sample);setPoolReviewVersion('');selectEmail(id);}}/> : selectedSegment ? <div className="min-w-0"><WeekReviewer selection={selectedSegment} groups={selectedSegmentGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onDuplicateRuler={() => setDuplicateRulerOpen(true)} planHref={factoryHref(reviewerPlan(selectedSegment))} onOpenPlan={() => setMode('strategy', reviewerPlan(selectedSegment))}/></div> : selectedWeek ? <div className="min-w-0"><WeekReviewer selection={selectedWeek} groups={selectedWeekGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onNewEmail={() => openNewBriefing(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} onDuplicate={() => duplicateWeek(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} planHref={factoryHref(reviewerPlan(selectedWeek))} onOpenPlan={() => setMode('strategy', reviewerPlan(selectedWeek))}/></div> : selected ? <section id="email-editor-panel" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Editor do briefing selecionado"
+        {poolReviewVersion ? <PoolCampaignReview rows={activeRows.filter(r=>r.__editor?.contentVersion===poolReviewVersion)} data={vdvData} sample={vdvSample} today={previewSendDate} templates={templateSlots} onClose={()=>setPoolReviewVersion('')} onOpen={(id,sample)=>{setVdvSample(sample);setPoolReviewVersion('');selectEmail(id);}}/> : selectedSegment ? <div className="min-w-0"><WeekReviewer selection={selectedSegment} groups={selectedSegmentGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onDuplicateRuler={() => setDuplicateRulerOpen(true)} planHref={factoryHref(reviewerPlan(selectedSegment))}/></div> : selectedWeek ? <div className="min-w-0"><WeekReviewer selection={selectedWeek} groups={selectedWeekGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onNewEmail={() => openNewBriefing(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} onDuplicate={() => duplicateWeek(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} planHref={factoryHref(reviewerPlan(selectedWeek))}/></div> : selected ? <section id="email-editor-panel" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Editor do briefing selecionado"
           onFocusCapture={(event) => {
             const block = (event.target as HTMLElement).closest('[id^="eb-"]');
             if (block) setSelectedStructureBlock(block.id.slice(3));
@@ -1553,7 +1552,7 @@ const TreeActionMenu = ({ label, open, onToggle, items }: { label: string; open:
 
 const REVIEWER_GRID = 'grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_92px_58px_30px]';
 
-const WeekReviewer = ({ selection, groups, strategies, issuesByRow, selectedId, onSelect, onEdit, onNewEmail, onDuplicate, onDuplicateRuler, planHref, onOpenPlan }: { selection: ReviewerSelection; groups: EditorialGroup[]; strategies: EmailStrategy[]; issuesByRow: Map<string, ValidationIssue[]>; selectedId: string; onSelect: (id: string) => void; onEdit: (id: string) => void; onNewEmail?: () => void; onDuplicate?: () => void; onDuplicateRuler?: () => void; planHref?: string; onOpenPlan?: () => void }) => {
+const WeekReviewer = ({ selection, groups, strategies, issuesByRow, selectedId, onSelect, onEdit, onNewEmail, onDuplicate, onDuplicateRuler, planHref }: { selection: ReviewerSelection; groups: EditorialGroup[]; strategies: EmailStrategy[]; issuesByRow: Map<string, ValidationIssue[]>; selectedId: string; onSelect: (id: string) => void; onEdit: (id: string) => void; onNewEmail?: () => void; onDuplicate?: () => void; onDuplicateRuler?: () => void; planHref?: string }) => {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const toggleRow = (id: string) => setExpandedRows((current) => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const summaries = groups.map((group) => {
@@ -1629,7 +1628,7 @@ const WeekReviewer = ({ selection, groups, strategies, issuesByRow, selectedId, 
               </div>}
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" onClick={() => onEdit(editId)} className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#07595b] px-2.5 text-[11px] font-bold text-white outline-none hover:bg-[#064c4e] focus-visible:ring-2 focus-visible:ring-cyan-500"><Pencil size={12}/>Editar e-mail</button>
-                {planHref && onOpenPlan && <a href={planHref} onClick={onTabLinkClick(onOpenPlan)} className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-cyan-800 outline-none hover:border-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500">Ver no Plano de Comunicação →</a>}
+                {planHref && <a href={planHref} className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-cyan-800 outline-none hover:border-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500">Ver no Plano de Comunicação →</a>}
               </div>
             </div>}
           </div>;
@@ -1860,75 +1859,58 @@ const GuardrailEditor = ({ guardrail, onSaved, onClose }: { guardrail: ProductGu
   </div>;
 };
 
-const ProductRecap = ({ context, guardrails, productName, onSaved, onSavedGuardrail, compactDefault=false }: { context: ProductContext | null; guardrails: ProductGuardrail[]; productName: string; onSaved: (context: ProductContext) => void; onSavedGuardrail: (guardrail: ProductGuardrail) => void; compactDefault?:boolean }) => {
-  const preferenceKey=compactDefault?'gaas-plano-recap-open-visa-v1':'gaas-plano-recap-open-v1';
-  const [open, setOpen] = useState(() => { try { return (localStorage.getItem(preferenceKey)??(compactDefault?'0':'1')) !== '0'; } catch { return !compactDefault; } });
-  useEffect(() => { try { localStorage.setItem(preferenceKey, open ? '1' : '0'); } catch { /* ignore */ } }, [open,preferenceKey]);
-  const [editing, setEditing] = useState(false);
+const ProductRecap = ({ context, guardrails, onSaved, onSavedGuardrail, onCancel }: { context: ProductContext; guardrails: ProductGuardrail[]; onSaved: (context: ProductContext) => void; onSavedGuardrail: (guardrail: ProductGuardrail) => void; onCancel?: () => void }) => {
+  const editing = Boolean(onCancel);
   const [draft, setDraft] = useState<ProductContext | null>(context);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [editingGuardrail, setEditingGuardrail] = useState<string | null>(null);
-  useEffect(() => { setDraft(context); setEditing(false); setErr(''); setEditingGuardrail(null); }, [context?.id, context?.version]);
+  useEffect(() => { setDraft(context); setErr(''); setEditingGuardrail(null); }, [context?.id, context?.version]);
 
   const benefits = guardrails.filter((item) => item.guardrailType === 'benefit');
   const rules = guardrails.filter((item) => item.guardrailType !== 'benefit');
   const byCat = new Map<string, ProductGuardrail[]>();
   benefits.forEach((benefit) => { const cat = inferBenefitCategory(benefit); byCat.set(cat, [...(byCat.get(cat) ?? []), benefit]); });
   const cats = [...byCat.keys()].sort((a, b) => (BENEFIT_CATEGORY_LABEL[a] ?? a).localeCompare(BENEFIT_CATEGORY_LABEL[b] ?? b));
-  const vigentes = benefits.filter((benefit) => ['ok', 'nodate', 'future'].includes(benefitVigencia(benefit).tone)).length;
-  const expirados = benefits.filter((benefit) => benefitVigencia(benefit).tone === 'expired').length;
-  const blockRules = rules.filter((rule) => rule.severity === 'hard_block').length;
   const set = (patch: Partial<ProductContext>) => setDraft((current) => current ? { ...current, ...patch } : current);
   const save = async () => {
     if (!draft) return;
     setSaving(true); setErr('');
-    try { onSaved(await saveProductContext(draft)); setEditing(false); }
+    try { onSaved(await saveProductContext(draft)); }
     catch (error) { setErr(error instanceof Error ? error.message : 'Falha ao salvar.'); }
     finally { setSaving(false); }
   };
   const guardrailRow = (guardrail: ProductGuardrail, extra?: React.ReactNode) => {
     if (editingGuardrail === guardrail.id) return <GuardrailEditor key={guardrail.id} guardrail={guardrail} onSaved={onSavedGuardrail} onClose={() => setEditingGuardrail(null)}/>;
     const vg = benefitVigencia(guardrail);
-    return <div key={guardrail.id} className={`group/gr grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-slate-100 py-1 last:border-b-0 ${vg.tone === 'expired' ? 'opacity-70' : ''}`}>
-      <span className="min-w-0 text-[11px] leading-4">
+    return <div key={guardrail.id} className={`group/gr grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-slate-100 py-3 last:border-b-0 ${vg.tone === 'expired' ? 'opacity-70' : ''}`}>
+      <span className="min-w-0 text-sm leading-5">
         <span className={`font-semibold ${vg.tone === 'expired' ? 'text-slate-500 line-through' : 'text-slate-800'}`}>{guardrail.title}</span>
         {guardrail.valueExact && <span className="text-slate-500"> — {guardrail.valueExact}</span>}
-        {guardrail.ruleText && guardrail.ruleText.trim() && guardrail.ruleText.trim() !== guardrail.title.trim() && <span className="block text-[10px] text-slate-400">{guardrail.ruleText}</span>}
-        {guardrail.evidence && <span className="block text-[10px] text-slate-400"><b>Evidência:</b> {guardrail.evidence}</span>}
+        {guardrail.ruleText && guardrail.ruleText.trim() && guardrail.ruleText.trim() !== guardrail.title.trim() && <span className="block text-xs text-slate-600">{guardrail.ruleText}</span>}
+        {guardrail.evidence && <details className="mt-1 text-xs text-slate-600"><summary className="cursor-pointer font-semibold">Evidência</summary>{guardrail.evidence}</details>}
         {extra}
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-0.5 text-[9px] font-bold">
+      <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs font-bold">
         {guardrail.guardrailType === 'benefit'
           ? <><span className={`rounded px-1.5 py-0.5 ${vg.tone === 'ok' ? 'bg-emerald-50 text-emerald-700' : vg.tone === 'expired' ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-500'}`}>{vg.label}</span><span className={`rounded px-1.5 py-0.5 ${citationOf(guardrail).cls}`}>{citationOf(guardrail).label}</span></>
           : <span className={`rounded px-1.5 py-0.5 ${severityBadge(guardrail.severity).cls}`}>{severityBadge(guardrail.severity).label}</span>}
         {guardrail.sourceUrl && <a href={guardrail.sourceUrl} target="_blank" rel="noreferrer" className="text-cyan-700 hover:underline">fonte ↗</a>}
-        <button type="button" onClick={() => setEditingGuardrail(guardrail.id)} className="text-slate-400 opacity-0 transition group-hover/gr:opacity-100 hover:text-cyan-700 focus-visible:opacity-100"><Pencil size={11}/></button>
+        <button type="button" onClick={() => setEditingGuardrail(guardrail.id)} aria-label={`Editar ${guardrail.title}`} className="rounded p-1 text-slate-500 hover:bg-cyan-50 hover:text-cyan-800"><Pencil size={11}/></button>
       </span>
     </div>;
   };
 
-  return <section className="rounded-xl border border-cyan-200 bg-gradient-to-br from-cyan-50/70 to-white">
-    <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-cyan-500">
-      <span className="flex min-w-0 flex-wrap items-center gap-2">
-        {open ? <ChevronDown size={14} className="shrink-0 text-cyan-700"/> : <ChevronRight size={14} className="shrink-0 text-cyan-700"/>}
-        <b className="text-sm text-slate-900">Ficha de Produto — {productName}</b>
-        {context
-          ? <span className="text-[11px] font-semibold text-slate-500">{vigentes} benefícios vigentes{expirados ? ` · ${expirados} expirado${expirados > 1 ? 's' : ''}` : ''}{blockRules ? ` · ${blockRules} regra${blockRules > 1 ? 's' : ''} que bloqueia${blockRules > 1 ? 'm' : ''}` : ''}</span>
-          : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">sem ficha cadastrada</span>}
-      </span>
-      <span className="shrink-0 text-[10px] font-bold text-slate-400">{open ? 'ocultar' : 'ver'}</span>
-    </button>
-
-    {open && <div className="border-t border-cyan-100 p-3">
-      {!context && <p className="text-xs text-slate-500">Nenhuma Ficha de Produto cadastrada para <b>{productName}</b>. Cadastre uma ou peça a uma IA autorizada para preencher (via chat, nunca automático) — guia de redação em <code className="rounded bg-slate-100 px-1">Afinz-CRM-Midia-Vault/04-Operacao/Ficha-de-Produto-Guia.md</code>.</p>}
-      {context && draft && <>
-        <div className="flex items-start justify-between gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Identidade · o suco do produto <span className="ml-1 font-normal text-slate-400">v{context.version}</span></span>
-          {editing
-            ? <span className="flex shrink-0 items-center gap-2 text-[11px] font-bold">{err && <span className="font-normal text-red-600">{err}</span>}<button type="button" onClick={() => { setDraft(context); setEditing(false); setErr(''); }} className="text-slate-500 hover:underline">descartar</button><button type="button" disabled={saving} onClick={() => void save()} className="text-cyan-700 hover:underline disabled:opacity-40">{saving ? 'salvando…' : 'salvar'}</button></span>
-            : <button type="button" onClick={() => setEditing(true)} className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-cyan-300 hover:text-cyan-800"><Pencil size={10} className="mr-1 inline"/>editar</button>}
+  return <section className="space-y-4">
+    {editing && draft ? <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold text-slate-900">Editar ficha</h3>
+        <div className="flex items-center gap-3 text-sm font-semibold">
+          <button type="button" onClick={onCancel} disabled={saving}>Cancelar</button>
+          <button type="button" onClick={() => void save()} disabled={saving} className="rounded-lg bg-[#07595b] px-3 py-1.5 text-white">{saving ? 'Salvando…' : 'Salvar ficha'}</button>
         </div>
+      </div>
+      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
         <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
           <RecapField label="Proposta de valor" value={draft.valueProposition} editing={editing} onChange={(value) => set({ valueProposition: value })} full rows={2} hint="Uma frase: o benefício central + a âncora mental do cliente."/>
           <RecapField label="Diferenciais (um por linha)" value={draft.differentiators.join('\n')} editing={editing} list onChange={(value) => set({ differentiators: value.split('\n').map((item) => item.trim()).filter(Boolean) })}/>
@@ -1937,9 +1919,7 @@ const ProductRecap = ({ context, guardrails, productName, onSaved, onSavedGuardr
           <RecapField label="Contexto de marca" value={draft.brandContext} editing={editing} onChange={(value) => set({ brandContext: value })} full rows={5} hint="História, posicionamento, o que a marca representa, relação com o parceiro/emissor, o que a marca NÃO é. Vários parágrafos — não uma frase."/>
           <RecapField label="Fonte / proveniência" value={draft.provenance} editing={editing} onChange={(value) => set({ provenance: value })}/>
         </div>
-        {context.sourceUrl && !editing && <a href={context.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[10px] font-bold text-cyan-700 hover:underline">fonte ↗</a>}
-        <p className="mt-1.5 text-[10px] leading-4 text-slate-400">Ficha, benefícios e regras também podem ser preenchidos por uma IA autorizada a ler o Supabase — via chat, nunca automático. A IA segue o guia de redação da Ficha de Produto no vault. Toda alteração fica versionada.</p>
-
+    </> : <>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Benefícios · {benefits.length}</span>
           {benefits.some((benefit) => !benefit.category) && <span className="text-[9px] text-slate-400">categoria inferida do texto — estrutura completa após o sync da planilha</span>}
@@ -1959,9 +1939,7 @@ const ProductRecap = ({ context, guardrails, productName, onSaved, onSavedGuardr
           <div className="text-[10px] font-bold text-slate-500">{GUARDRAIL_TYPE_LABEL[type] ?? type}</div>
           {rules.filter((rule) => rule.guardrailType === type).map((rule) => guardrailRow(rule))}
         </div>)}
-        <p className="mt-2 text-[10px] text-slate-400">Essas regras valem para todo o produto. A aba “Regras aplicáveis” de cada e-mail mostra o mesmo conjunto filtrado por severidade.</p>
-      </>}
-    </div>}
+    </>}
   </section>;
 };
 
@@ -1990,7 +1968,7 @@ function resolvePlanEntry(link: PlanLink, strategies: EmailStrategy[], contexts:
   const matches = (name: string | undefined, slug: string) => slugify(name ?? '') === slugify(slug);
   const linkedEmail = strategies.find((item) => item.id === link.email);
   const hasTarget = Boolean(link.partner || link.product || link.ruler || link.email);
-  const front: NonNullable<PlanLink['front']> | '' = link.front ?? (linkedEmail ? strategyFront(linkedEmail) : hasTarget ? 'acquisition' : '');
+  const front: NonNullable<PlanLink['front']> | '' = link.front ?? (linkedEmail ? strategyFront(linkedEmail) : 'acquisition');
   const frontStrategies = strategies.filter((item) => strategyFront(item) === front);
   const partners = [...new Set([
     ...frontStrategies.map((item) => item.partner),
@@ -2001,9 +1979,12 @@ function resolvePlanEntry(link: PlanLink, strategies: EmailStrategy[], contexts:
       contextsForPartner(contexts, name).some((context) => matches(context.product, link.product!))) : undefined);
   const activePartner = partner ?? partners[0] ?? '';
   const partnerStrategies = frontStrategies.filter((item) => item.partner === activePartner);
-  const context = link.product ? contextsForPartner(contexts, activePartner).find((item) => matches(item.product, link.product!)) : undefined;
-  const ruler = link.ruler ? partnerStrategies.find((item) => matches(item.segment, link.ruler!))?.segment : undefined;
-  const email = partnerStrategies.find((item) => item.id === link.email && (!ruler || item.segment === ruler));
+  const matchingRuler = link.ruler ? partnerStrategies.find((item) => matches(item.segment, link.ruler!)) : undefined;
+  const requestedProduct = link.product ?? linkedEmail?.rulerProduct ?? matchingRuler?.rulerProduct;
+  const context = requestedProduct ? contextsForPartner(contexts, activePartner).find((item) => matches(item.product, requestedProduct)) : undefined;
+  const compatible = (item: EmailStrategy) => !context || !item.rulerProduct || matches(item.rulerProduct, context.product);
+  const ruler = link.ruler ? partnerStrategies.find((item) => matches(item.segment, link.ruler!) && compatible(item))?.segment : undefined;
+  const email = partnerStrategies.find((item) => item.id === link.email && (!ruler || item.segment === ruler) && compatible(item));
   const missing = [
     link.partner && !partner ? 'parceiro' : '',
     link.product && !context ? 'ficha' : '',
@@ -2011,23 +1992,79 @@ function resolvePlanEntry(link: PlanLink, strategies: EmailStrategy[], contexts:
     link.email && !email ? 'e-mail' : '',
   ].filter(Boolean);
   const linkWarning = missing.length ? `Não foi possível localizar pelo link: ${missing.join(', ')}.` : '';
-  return { front, partner, context, ruler, email, hasTarget, linkWarning };
+  return { front, partner: hasTarget ? activePartner : '', context, ruler, email, linkWarning };
 }
 
-export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onVdvSample, today, onDate, initialRow, strategies, contexts, guardrails, rows, syncState, onRefresh, onSaved, onSavedContext, onSavedGuardrail }: { initialLink?: PlanLink; rulers:RulerStrategy[]; vdvData:VdvData; vdvSample:VdvSample; onVdvSample:(sample:VdvSample)=>void; today:string; onDate:(date:string)=>void; initialRow?:WorkspaceBriefing; strategies: EmailStrategy[]; contexts: ProductContext[]; guardrails: ProductGuardrail[]; rows: WorkspaceBriefing[]; syncState: string; onRefresh: () => void; onSaved: (strategy: EmailStrategy) => void; onSavedContext: (context: ProductContext) => void; onSavedGuardrail: (guardrail: ProductGuardrail) => void }) => {
+type PlanData = {
+  strategies: EmailStrategy[];
+  contexts: ProductContext[];
+  guardrails: ProductGuardrail[];
+  rows: WorkspaceBriefing[];
+  rulers: RulerStrategy[];
+  vdvData: VdvData;
+};
+
+export function CommunicationPlanWorkspace() {
+  const [link] = useState(() => parsePlanLink(window.location.search));
+  const [data, setData] = useState<PlanData | null>(null);
+  const [syncState, setSyncState] = useState('Carregando dados do plano…');
+  const [request, setRequest] = useState(0);
+  const [sample, setSample] = useState(VDV_SAMPLES[0].sample);
+  const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10));
+
+  useEffect(() => {
+    let active = true;
+    setSyncState('Carregando dados do plano…');
+    void Promise.allSettled([
+      loadEmailStrategies(), loadProductGovernance(), loadBriefings(), loadRulerStrategies(),
+      loadVdv('briefing'), loadVdv('movimento'),
+    ]).then(([strategies, governance, rows, rulers, briefing, movimento]) => {
+      if (!active) return;
+      setData((previous) => ({
+        strategies: strategies.status === 'fulfilled' ? strategies.value : previous?.strategies ?? [],
+        contexts: governance.status === 'fulfilled' ? governance.value.contexts : previous?.contexts ?? [],
+        guardrails: governance.status === 'fulfilled' ? governance.value.guardrails : previous?.guardrails ?? [],
+        rows: rows.status === 'fulfilled' ? rows.value : previous?.rows ?? [],
+        rulers: rulers.status === 'fulfilled' ? rulers.value : previous?.rulers ?? [],
+        vdvData: {
+          briefing: briefing.status === 'fulfilled' ? briefing.value : previous?.vdvData.briefing ?? [],
+          movimento: movimento.status === 'fulfilled' ? movimento.value : previous?.vdvData.movimento ?? [],
+        },
+      }));
+      setSyncState([strategies, governance, rows, rulers, briefing, movimento].some((result) => result.status === 'rejected')
+        ? 'Parte dos dados do plano está indisponível' : 'Sincronizado com o GaaS');
+    });
+    return () => { active = false; };
+  }, [request]);
+
+  if (!data) return <p role="status" className="p-6 text-sm text-slate-600">{syncState}</p>;
+
+  return <StrategyWorkspace {...data} initialLink={link} syncState={syncState}
+    vdvSample={sample} onVdvSample={setSample} today={today} onDate={setToday}
+    onRefresh={() => setRequest((value) => value + 1)}
+    onSaved={(saved) => setData((current) => current && ({ ...current, strategies: current.strategies.map((item) => item.id === saved.id ? saved : item) }))}
+    onSavedContext={(saved) => setData((current) => current && ({ ...current, contexts: current.contexts.map((item) => item.id === saved.id ? saved : item) }))}
+    onSavedGuardrail={(saved) => setData((current) => current && ({ ...current, guardrails: current.guardrails.map((item) => item.id === saved.id ? saved : item) }))}
+  />;
+}
+
+export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onVdvSample, today, onDate, strategies, contexts, guardrails, rows, syncState, onRefresh, onSaved, onSavedContext, onSavedGuardrail }: { initialLink?: PlanLink; rulers:RulerStrategy[]; vdvData:VdvData; vdvSample:VdvSample; onVdvSample:(sample:VdvSample)=>void; today:string; onDate:(date:string)=>void; strategies: EmailStrategy[]; contexts: ProductContext[]; guardrails: ProductGuardrail[]; rows: WorkspaceBriefing[]; syncState: string; onRefresh: () => void; onSaved: (strategy: EmailStrategy) => void; onSavedContext: (context: ProductContext) => void; onSavedGuardrail: (guardrail: ProductGuardrail) => void }) => {
   const [entry] = useState(() => resolvePlanEntry(initialLink ?? { mode: 'strategy' }, strategies, contexts, rows));
   const [front, setFront] = useState(entry.front);
   const [rulerFilter, setRulerFilter] = useState(entry.ruler ?? '');
   const [copyStatus, setCopyStatus] = useState('');
   const frontStrategies=useMemo(()=>strategies.filter(item=>strategyFront(item)===front),[strategies,front]);
   const partners=useMemo(()=>[...new Set([...frontStrategies.map(item=>item.partner),...(front==='monetization'?rows.filter(isVdvEmail).map(row=>row.__meta.partner):[])])].sort(naturalLabelSort),[frontStrategies,front,rows]);
-  const [selectedId, setSelectedId] = useState(entry.email?.id ?? (entry.hasTarget ? '' : strategies.find(s=>s.campaignGroupId===initialRow?.__meta.campaignGroupId)?.id ?? ''));
-  const [selectedProduct, setSelectedProduct] = useState(entry.partner ?? (entry.hasTarget ? '' : initialRow?.__meta.partner ?? ''));
+  const [selectedId, setSelectedId] = useState(entry.email?.id ?? '');
+  const [selectedProduct, setSelectedProduct] = useState(entry.partner);
   const [query, setQuery] = useState('');
   const [weekFilter, setWeekFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [onlyPending, setOnlyPending] = useState(false);
-  const [viewMode, setViewMode] = useState<'overview' | 'detail'>(entry.hasTarget && !entry.email ? 'overview' : 'detail');
+  const [viewMode, setViewMode] = useState<'overview' | 'detail'>(entry.email ? 'detail' : 'overview');
+  const [planSection, setPlanSection] = useState<NonNullable<PlanLink['section']>>(entry.email ? 'reguas' : initialLink?.section ?? (entry.ruler ? 'reguas' : 'ficha'));
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const [editingContext, setEditingContext] = useState(false);
   const [detailTab, setDetailTab] = useState<'plan' | 'comparison' | 'rules'>('plan');
   const [density, setDensity] = useState<'compact' | 'cozy'>(() => { try { return localStorage.getItem('gaas-plano-density-v1') === 'cozy' ? 'cozy' : 'compact'; } catch { return 'compact'; } });
   useEffect(() => { try { localStorage.setItem('gaas-plano-density-v1', density); } catch { /* ignore */ } }, [density]);
@@ -2040,11 +2077,19 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
   const [message, setMessage] = useState('');
   const [exportMessage, setExportMessage] = useState('');
 
-  const activeProduct = selectedProduct && partners.includes(selectedProduct) ? selectedProduct : partners[0] || '';
-  const productStrategies = useMemo(() => activeProduct ? frontStrategies.filter((item) => item.partner === activeProduct) : [], [frontStrategies, activeProduct]);
-  // Um parceiro pode ter mais de uma ficha (um produto por tier, como Classic e Platinum do Super Nosso).
+  const activeProduct = partners.includes(selectedProduct) ? selectedProduct : '';
+  const partnerStrategies = useMemo(() => activeProduct ? frontStrategies.filter((item) => item.partner === activeProduct) : [], [frontStrategies, activeProduct]);
   const partnerContexts = useMemo(() => contextsForPartner(contexts, activeProduct), [contexts, activeProduct]);
   const [chosenContextId, setChosenContextId] = useState(entry.context?.id ?? '');
+  const productContext = partnerContexts.find((context) => context.id === chosenContextId)
+    ?? partnerContexts.find((context) => context.product === entry.email?.rulerProduct)
+    ?? partnerContexts[0] ?? null;
+  const productStrategies = useMemo(() => partnerContexts.length > 1 && productContext
+    ? partnerStrategies.filter((item) => item.rulerProduct
+      ? slugify(item.rulerProduct) === slugify(productContext.product)
+      : item.id === entry.email?.id || Boolean(entry.ruler && item.segment === entry.ruler && productContext.id === entry.context?.id))
+    : partnerStrategies, [entry, partnerContexts.length, partnerStrategies, productContext]);
+  const rulerOptions = [...new Set(productStrategies.map((item) => item.segment))].sort(naturalLabelSort);
   const campaignMode=activeProduct==='Afinz Visa'&&front==='monetization';
   const weeks=useMemo(()=>[...new Set(productStrategies.map(item=>strategyScope(item,rows).label))].sort(naturalLabelSort),[productStrategies,rows]);
   const briefingByGroup = useMemo(() => { const map = new Map<string, WorkspaceBriefing>(); rows.forEach((row) => { if (row.__meta.status === 'archived' || map.has(row.__meta.campaignGroupId)) return; map.set(row.__meta.campaignGroupId, row); }); return map; }, [rows]);
@@ -2067,26 +2112,13 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
       && (!onlyPending || readiness.tone !== 'success' || countConfiguredStrategyFields(item) < STRATEGY_FIELD_COUNT);
   }), [productStrategies, query, rulerFilter, weekFilter, statusFilter, onlyPending, rows]);
   const selected = filtered.find((item) => item.id === selectedId) ?? filtered[0] ?? null;
-  // Trocar de parceiro ou de e-mail volta a seguir a ficha da régua.
-  const selectionKey = JSON.stringify([activeProduct, selected?.id]);
-  const previousSelectionKey = useRef(selectionKey);
-  const effectiveChosenContextId = previousSelectionKey.current === selectionKey ? chosenContextId : '';
-  useEffect(() => {
-    if (previousSelectionKey.current === selectionKey) return;
-    previousSelectionKey.current = selectionKey;
-    setChosenContextId('');
-  }, [selectionKey]);
-  // Ficha exibida: a escolhida no seletor; senão a do produto da régua do e-mail selecionado; senão a primeira.
-  const productContext = useMemo(() => partnerContexts.find((context) => context.id === effectiveChosenContextId)
-    ?? partnerContexts.find((context) => selected?.rulerProduct && context.product === selected.rulerProduct)
-    ?? partnerContexts[0] ?? null, [partnerContexts, effectiveChosenContextId, selected]);
-  const linkRuler = rulerFilter || (viewMode === 'detail' ? selected?.segment : undefined);
-  const linkEmail = viewMode === 'detail' ? selected?.id : undefined;
+  const linkRuler = planSection === 'reguas' ? rulerFilter || (viewMode === 'detail' ? selected?.segment : undefined) : undefined;
+  const linkEmail = planSection === 'reguas' && viewMode === 'detail' ? selected?.id : undefined;
   const linkProduct = productContext?.product;
   const currentLink = useMemo<PlanLink>(() => ({
     mode: 'strategy', front: front || undefined, partner: activeProduct,
-    product: linkProduct, ruler: linkRuler, email: linkEmail,
-  }), [front, activeProduct, linkProduct, linkRuler, linkEmail]);
+    product: linkProduct, ruler: linkRuler, email: linkEmail, section: activeProduct ? planSection : undefined,
+  }), [front, activeProduct, linkProduct, linkRuler, linkEmail, planSection]);
   useEffect(() => {
     if (!initialLink) return;
     replaceFactoryUrl(currentLink);
@@ -2109,7 +2141,6 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
   const pendingCount = productStrategies.filter((item) => strategyReadiness(item).tone !== 'success' || countConfiguredStrategyFields(item) < STRATEGY_FIELD_COUNT).length;
   const blockedCount = productStrategies.filter((item) => strategyReadiness(item).tone === 'danger').length;
   const completeCount = productStrategies.filter((item) => countConfiguredStrategyFields(item) === STRATEGY_FIELD_COUNT).length;
-  const rulerLabels = [...new Set(productStrategies.map((item) => segmentDisplayLabel(item.segment)))].sort(naturalLabelSort);
   const save = async () => { if (!draft) return; setSaving(true); setMessage(''); try { const saved = await saveEmailStrategy(draft); onSaved(saved); setDraft(saved); setDirty(false); setEditingField(null); setMessage('Plano salvo com nova versão auditável.'); } catch (error) { setMessage(error instanceof Error ? error.message : 'Falha ao salvar.'); } finally { setSaving(false); } };
   const openDetail = (id: string) => { setSelectedId(id); setViewMode('detail'); setDetailTab('plan'); };
   const runExport = async (scope: 'product' | 'all', details?: HTMLDetailsElement | null) => {
@@ -2122,25 +2153,141 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
   };
   const scrollBox = 'max-h-[calc(var(--screen-h,900px)_-_240px)] min-h-[260px] overflow-auto';
 
-  return <main className="mt-3 space-y-2">
-    {entry.linkWarning && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{entry.linkWarning}</p>}
-    <section aria-label="Frente do plano" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"><span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Frente</span>{([['acquisition','Aquisição'],['lifecycle','Ciclo de Vida'],['monetization','Rentabilização']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={front===id} onClick={()=>{if(dirty&&!window.confirm('Descartar alterações não salvas do plano?'))return;setFront(id);setSelectedProduct(id==='monetization'?'Afinz Visa':'');setSelectedId('');clearFilters();}} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${front===id?'bg-[#07595b] text-white':'bg-slate-50 text-slate-500 hover:bg-cyan-50'}`}>{label}</button>)}</section>
-    {!front?<section className="rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Selecione uma frente para abrir seus produtos e planos de comunicação.</section>:<>
-    <section className="rounded-xl border border-slate-200 bg-white px-3 py-2.5" aria-label="Controles do plano de comunicação">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-bold text-slate-900">Plano de Comunicação</h2>
-          {partners.length > 0 && <div className="flex gap-0.5 rounded-lg bg-slate-100 p-0.5">{partners.map((partner) => { const items = strategies.filter((item) => item.partner === partner); const active = partner === activeProduct; return <button type="button" key={partner} onClick={() => { if (!active) clearFilters(); setSelectedProduct(partner); setSelectedId(items[0]?.id ?? ''); }} className={`rounded-md px-2.5 py-1 text-xs font-bold outline-none transition focus-visible:ring-2 focus-visible:ring-cyan-500 ${active ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{partner} <span className="font-semibold opacity-60">{items.length}</span></button>; })}</div>}
-          <span className="hidden text-[11px] text-slate-500 lg:inline">{rulerLabels.join(' + ') || 'sem régua'} · {syncState}</span>
+  const frontOptions = [['acquisition', 'Aquisição'], ['lifecycle', 'Ciclo de Vida'], ['monetization', 'Rentabilização']] as const;
+  const frontLabel = frontOptions.find(([id]) => id === front)?.[1];
+  const catalogTerm = slugify(catalogQuery);
+  const visiblePartners = partners.filter((partner) => slugify(partner).includes(catalogTerm)
+    || contextsForPartner(contexts, partner).some((context) => slugify(context.product).includes(catalogTerm)));
+  const selectProduct = (partner: string, context?: ProductContext) => {
+    if (dirty && !window.confirm('Descartar alterações não salvas do plano?')) return;
+    if (editingContext && !window.confirm('Descartar a edição da ficha?')) return;
+    const nextContext = context ?? contextsForPartner(contexts, partner)[0];
+    setSelectedProduct(partner);
+    setChosenContextId(nextContext?.id ?? '');
+    setEditingContext(false);
+    setSelectedId('');
+    setViewMode('overview');
+    clearFilters();
+    if (planSection === 'reguas') {
+      const segments = [...new Set(frontStrategies.filter((item) => item.partner === partner
+        && (!nextContext || item.rulerProduct === nextContext.product)).map((item) => item.segment))];
+      if (segments.length === 1) setRulerFilter(segments[0]);
+    }
+  };
+  const openRuler = (segment: string) => {
+    clearFilters();
+    setRulerFilter(segment);
+    setSelectedId('');
+    setViewMode('overview');
+    setPlanSection('reguas');
+  };
+
+  return <main className="space-y-5 px-1 py-4 lg:px-3 lg:py-6">
+    <header>
+      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Comunicações</p>
+      <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Plano de Comunicação</h1>
+    </header>
+    {entry.linkWarning && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{entry.linkWarning}</p>}
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)]">
+      <aside className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="Catálogo de produtos">
+        <h2 className="text-lg font-bold text-slate-900">Produtos</h2>
+        <label className="my-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-500">
+          <Search size={16} className="shrink-0"/>
+          <input type="search" aria-label="Buscar produto" placeholder="Buscar produto…" value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} className="min-w-0 w-full bg-transparent text-sm text-slate-900"/>
+        </label>
+        <div className="grid gap-1" aria-label="Frente do plano">
+          {frontOptions.map(([id, label]) => <button key={id} type="button" aria-pressed={front === id} onClick={() => {
+            if (id === front || (dirty && !window.confirm('Descartar alterações não salvas do plano?')) || (editingContext && !window.confirm('Descartar a edição da ficha?'))) return;
+            setFront(id);
+            setSelectedProduct('');
+            setChosenContextId('');
+            setSelectedId('');
+            setEditingContext(false);
+            setPlanSection('ficha');
+            setViewMode('overview');
+            clearFilters();
+          }} className={`rounded-lg px-3 py-2 text-left text-sm font-semibold ${front === id ? 'bg-[#07595b] text-white' : 'bg-slate-50 text-slate-700 hover:bg-cyan-50'}`}>{label}</button>)}
         </div>
-        <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => void copyLink()} className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-cyan-800 hover:border-cyan-300">Copiar link</button>
-          <span role="status" className="text-xs text-slate-600">{copyStatus}</span>
+        {front && <div className="mt-4 space-y-1 border-t border-slate-200 pt-3">
+          {visiblePartners.map((partner) => {
+            const active = partner === activeProduct;
+            const fichas = contextsForPartner(contexts, partner);
+            const matchingFichas = catalogTerm && !slugify(partner).includes(catalogTerm)
+              ? fichas.filter((context) => slugify(context.product).includes(catalogTerm)) : fichas;
+            const expanded = active || Boolean(catalogTerm && matchingFichas.length);
+            return <div key={partner}>
+              <button type="button" aria-expanded={fichas.length ? expanded : undefined} onClick={() => { if (!active) selectProduct(partner); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-bold text-slate-800 hover:bg-slate-50">
+                {expanded ? <ChevronDown size={15}/> : <ChevronRight size={15}/>}
+                {partner}
+              </button>
+              {expanded && matchingFichas.map((context) => <button type="button" key={context.id} aria-pressed={context.id === productContext?.id} onClick={() => { if (context.id !== productContext?.id) selectProduct(partner, context); }} className={`ml-5 block w-[calc(100%-1.25rem)] rounded-lg px-3 py-2 text-left text-sm ${context.id === productContext?.id ? 'bg-cyan-50 font-bold text-cyan-900' : 'text-slate-700 hover:bg-slate-50'}`}>{context.product}</button>)}
+            </div>;
+          })}
+          {!visiblePartners.length && <p className="px-2 py-3 text-sm text-slate-500">Nenhum produto encontrado.</p>}
+        </div>}
+      </aside>
+
+      {!activeProduct ? <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-600">
+        <p>{front ? 'Selecione um produto para abrir seu plano de comunicação.' : 'Selecione uma frente para abrir seus produtos e planos de comunicação.'}</p>
+        <button type="button" onClick={onRefresh} className="mt-3 font-semibold text-cyan-800 underline">Atualizar plano</button>
+        <p role="status" className="mt-2 text-xs">{syncState}</p>
+      </section> : <section className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 lg:p-6" aria-label="Ficha e réguas do produto">
+        <header>
+          <p className="text-sm font-semibold text-slate-500">{frontLabel} › {activeProduct}</p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-950">{productContext?.product ?? activeProduct}</h2>
+              {productContext && productContext.status !== 'active' && <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">{productContext.status === 'draft' ? 'Rascunho' : 'Arquivada'}</span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => void copyLink()} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-cyan-900 hover:bg-cyan-50">Copiar link</button>
+              {productContext && planSection === 'ficha' && !editingContext && <button type="button" onClick={() => setEditingContext(true)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"><Pencil size={14} className="mr-1 inline"/> Editar ficha</button>}
+              <button type="button" onClick={onRefresh} className="rounded-lg border border-slate-200 p-2.5 text-slate-600 hover:border-cyan-300" aria-label="Atualizar plano"><RefreshCw size={14}/></button>
+            </div>
+          </div>
+          {copyStatus && <p role="status" className="mt-2 text-sm text-slate-600">{copyStatus}</p>}
+          {syncState !== 'Sincronizado com o GaaS' && <p role="status" className="mt-2 text-xs text-slate-600">{syncState}</p>}
+          <div className="mt-3 flex flex-wrap gap-x-4 border-b border-slate-200" role="group" aria-label="Seções do produto">
+            {([['ficha', 'Visão geral'], ['reguas', 'Réguas'], ['beneficios', 'Benefícios e regras']] as const).map(([id, label]) =>
+              <button key={id} type="button" aria-pressed={planSection === id} onClick={() => {
+                if (planSection === id || (editingContext && !window.confirm('Descartar a edição da ficha?'))) return;
+                setEditingContext(false);
+                setPlanSection(id);
+              }} className={`border-b-2 px-1 py-2 text-sm font-bold ${planSection === id ? 'border-cyan-600 text-cyan-900' : 'border-transparent text-slate-600 hover:text-cyan-900'}`}>{label}</button>)}
+          </div>
+        </header>
+
+        {planSection === 'ficha' && (editingContext && productContext
+          ? <ProductRecap key={productContext.id} context={productContext} guardrails={productRecapGuardrails} onSaved={(saved) => { onSavedContext(saved); setEditingContext(false); }} onSavedGuardrail={onSavedGuardrail} onCancel={() => setEditingContext(false)}/>
+          : <div className="space-y-4">
+            {productContext ? <>
+              <div className="rounded-xl border border-cyan-100 bg-cyan-50/70 p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-cyan-900">Proposta de valor</h3>
+                <p className="mt-1 text-base text-slate-900">{productContext.valueProposition || 'Proposta de valor ainda não cadastrada.'}</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 sm:divide-x sm:divide-slate-200">
+                <div><h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Público elegível</h3><p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-800">{productContext.eligibleAudience || 'Público ainda não cadastrado.'}</p></div>
+                <div className="sm:pl-4"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Tom de voz</h3><p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-800">{productContext.toneOfVoice || 'Tom de voz ainda não cadastrado.'}</p></div>
+              </div>
+              <details className="rounded-lg border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-bold">Contexto de marca</summary><p className="mt-2 whitespace-pre-line text-slate-700">{productContext.brandContext || 'Contexto de marca ainda não cadastrado.'}</p></details>
+              {productContext.differentiators.length > 0 && <details className="rounded-lg border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-bold">Diferenciais</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">{productContext.differentiators.map((item, index) => <li key={index}>{item}</li>)}</ul></details>}
+              <details className="rounded-lg border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-bold">Fontes e evidências</summary><p className="mt-2 whitespace-pre-line text-slate-700">{productContext.provenance || 'Proveniência ainda não cadastrada.'}</p>{productContext.sourceUrl && <a href={productContext.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-cyan-800 underline">Abrir fonte</a>}</details>
+            </> : <p className="text-sm text-slate-600">Nenhuma ficha cadastrada para {activeProduct}.</p>}
+            {rulerOptions.length > 0 && <div className="space-y-2" aria-label="Réguas vinculadas">
+              {rulerOptions.map((segment) => <button key={segment} type="button" onClick={() => openRuler(segment)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left text-sm hover:border-cyan-300 hover:bg-cyan-50"><span><b>{segmentDisplayLabel(segment)}</b><span className="ml-3 text-slate-500">Régua vinculada</span></span><ChevronRight size={16}/></button>)}
+            </div>}
+          </div>)}
+
+        {planSection === 'beneficios' && (productContext
+          ? <ProductRecap key={productContext.id} context={productContext} guardrails={productRecapGuardrails} onSaved={onSavedContext} onSavedGuardrail={onSavedGuardrail}/>
+          : <p className="text-sm text-slate-600">Cadastre uma ficha para associar benefícios e regras ao produto.</p>)}
+
+        {planSection === 'reguas' && <>
+    <section className="rounded-xl border border-slate-200 bg-white px-3 py-2.5" aria-label="Controles do plano de comunicação">
+      <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" onClick={() => setDensity((current) => current === 'compact' ? 'cozy' : 'compact')} title={density === 'compact' ? 'Ver em modo confortável' : 'Ver em modo compacto'} className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-bold text-slate-600 outline-none hover:border-cyan-300 hover:text-cyan-800 focus-visible:ring-2 focus-visible:ring-cyan-500">{density === 'compact' ? 'Compacto' : 'Confortável'}</button>
           <details className="group relative"><summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-cyan-900 hover:border-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-400"><Download size={13}/>{exporting ? 'Gerando…' : 'Exportar'}<ChevronDown size={12} className="transition-transform group-open:rotate-180"/></summary><div className="absolute right-0 top-9 z-30 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"><div className="border-b border-slate-100 px-4 py-3"><b className="text-xs text-slate-900">Baixar plano editorial V2</b><p className="mt-1 text-[11px] leading-4 text-slate-500">Visão macro do produto e plano dos e-mails em abas amigáveis. IDs e rastreabilidade ficam em uma aba técnica oculta.</p></div><button type="button" disabled={Boolean(exporting) || !activeProduct} onClick={(event) => void runExport('product', event.currentTarget.closest('details'))} className="block w-full px-4 py-3 text-left hover:bg-cyan-50 disabled:opacity-40"><b className="block text-xs text-slate-800">Produto: {activeProduct || 'nenhum'}</b><span className="mt-0.5 block text-[11px] text-slate-500">2 abas visíveis · {productStrategies.length} e-mails</span></button><button type="button" disabled={Boolean(exporting) || !strategies.length} onClick={(event) => void runExport('all', event.currentTarget.closest('details'))} className="block w-full border-t border-slate-100 px-4 py-3 text-left hover:bg-cyan-50 disabled:opacity-40"><b className="block text-xs text-slate-800">Todas as frentes</b><span className="mt-0.5 block text-[11px] text-slate-500">{new Set(strategies.map(s=>s.partner)).size} produtos · {strategies.length} e-mails</span></button><p className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-[10px] leading-4 text-slate-500">A atualização em massa permanece exclusiva para LLM/API; não há importação manual de XLSX.</p></div></details>
           <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"><button type="button" onClick={() => setViewMode('detail')} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold ${viewMode === 'detail' ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-500'}`}><LayoutPanelLeft size={13}/>Editar</button><button type="button" onClick={() => setViewMode('overview')} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold ${viewMode === 'overview' ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-500'}`}><TableProperties size={13}/>Visão geral</button></div>
-          <button type="button" onClick={onRefresh} className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:border-cyan-300" aria-label="Atualizar plano"><RefreshCw size={14}/></button>
-        </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <label className="flex h-8 min-w-[170px] flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 focus-within:border-cyan-400 focus-within:bg-white sm:max-w-xs"><Search size={14} className="text-slate-400"/><span className="sr-only">Buscar no plano</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar e-mail, objetivo ou benefício…" className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label>
@@ -2148,7 +2295,7 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
           Régua
           <select aria-label="Régua" value={rulerFilter} onChange={(event) => { setRulerFilter(event.target.value); setWeekFilter(''); }} className="bg-white">
             <option value="">Todas</option>
-            {[...new Set(productStrategies.map((item) => item.segment))].sort(naturalLabelSort).map((segment) => <option key={segment} value={segment}>{segmentDisplayLabel(segment)}</option>)}
+            {rulerOptions.map((segment) => <option key={segment} value={segment}>{segmentDisplayLabel(segment)}</option>)}
           </select>
         </label>
         <FilterSelect label={campaignMode?"Campanha":"Semana"} value={weekFilter} onChange={setWeekFilter} options={weeks}/>
@@ -2164,9 +2311,6 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
     {campaignMode&&<PoolOperationPlan rulers={rulers}/>}
     {campaignMode&&!productStrategies.length&&<p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Os e-mails do Pool estão disponíveis. O cadastro inicial do plano e da Ficha depende da aprovação e aplicação da migration; nenhum texto foi aprovado automaticamente.</p>}
     {campaignMode&&productStrategies.length>0&&<p className="px-1 text-[10px] text-amber-800">Proposta editorial em rascunho. Completude das diretrizes não significa aprovação ou envio.</p>}
-    {partnerContexts.length > 1 && <div role="tablist" aria-label="Ficha do produto" className="flex flex-wrap items-center gap-1.5"><span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Fichas de {activeProduct}</span>{partnerContexts.map((context) => { const active = context.id === productContext?.id; return <button type="button" role="tab" aria-selected={active} key={context.id} onClick={() => setChosenContextId(context.id)} className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${active ? 'border-cyan-300 bg-cyan-50 text-cyan-900' : 'border-slate-200 bg-white text-slate-500 hover:text-slate-800'}`}>{context.product}{context.status === 'draft' ? <span className="ml-1 font-semibold text-amber-700">· rascunho</span> : null}</button>; })}</div>}
-    {activeProduct && <ProductRecap key={productContext?.id ?? activeProduct} compactDefault={campaignMode} context={productContext} guardrails={productRecapGuardrails} productName={productContext?.product || activeProduct} onSaved={onSavedContext} onSavedGuardrail={onSavedGuardrail}/>}
-
     {viewMode === 'overview' ? <StrategyOverview strategies={filtered} onOpen={openDetail}/> : <div className="grid gap-2 xl:grid-cols-[minmax(260px,32fr)_minmax(0,68fr)]">
       <StrategyEmailList rows={rows} strategies={filtered} selectedId={selected?.id ?? ''} density={density} scrollBox={scrollBox} adherenceOf={adherenceOf} onSelect={setSelectedId} onClear={clearFilters}/>
       <section className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -2190,12 +2334,14 @@ export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onV
                   {PLAN_FIELDS.map((field) => <FichaRow key={field.key} field={field} draft={draft} density={density} editing={editingField === field.key} onEdit={() => setEditingField(field.key)} onDone={() => setEditingField(null)} update={update}/>)}
                 </div>)}
             {detailTab === 'comparison' && <>{campaignMode&&<div className="p-3 pb-0"><PoolAudienceControls movimento={vdvData.movimento} version={briefingByGroup.get(draft.campaignGroupId)?.__editor?.contentVersion??vdvSample.ID_VERSAO_OFERTAS} sample={vdvSample} onChange={onVdvSample} today={today} onDate={onDate}/></div>}<PlannedExecutedComparison strategy={draft} briefing={briefingByGroup.get(draft.campaignGroupId)} pool={{data:vdvData,sample:vdvSample,today}}/></>}
-            {detailTab === 'rules' && <div className="space-y-2 p-3"><p className="text-[10px] text-slate-400">A <b>Ficha de Produto</b> (identidade, benefícios e regras editáveis) fica no topo. Aqui é a mesma lista de regras filtrada e em modo leitura.</p><GuardrailList contexts={contexts} guardrails={guardrails} partner={draft.partner}/></div>}
+            {detailTab === 'rules' && <div className="space-y-2 p-3"><p className="text-[10px] text-slate-400">Consulte a aba <b>Benefícios e regras</b> para editar as orientações da ficha.</p><GuardrailList contexts={contexts} guardrails={guardrails} partner={draft.partner}/></div>}
           </div>
         </> : <div className="p-6"><EmptyManagementState/></div>}
       </section>
     </div>}
-    </>}
+        </>}
+      </section>}
+    </div>
   </main>;
 };
 

@@ -58,7 +58,7 @@ export const NavDropdown: React.FC<NavDropdownProps> = ({ title, items, isActive
             {/* Dropdown Menu */}
             <div
                 className={`
-                    absolute top-full left-0 pt-2 w-48 transform transition-all duration-200 origin-top-left
+                    absolute top-full left-0 pt-2 w-max min-w-48 max-w-[min(20rem,85vw)] transform transition-all duration-200 origin-top-left
                     ${isOpen ? 'opacity-100 translate-y-0 visible' : 'opacity-0 -translate-y-2 invisible'}
                 `}
             >
@@ -79,8 +79,8 @@ export const NavDropdown: React.FC<NavDropdownProps> = ({ title, items, isActive
                                 }
                             `}
                         >
-                            {item.icon && <item.icon size={16} />}
-                            {item.label}
+                            {item.icon && <item.icon size={16} className="shrink-0" />}
+                            <span>{item.label}</span>
                         </a>
                     ))}
                 </div>
