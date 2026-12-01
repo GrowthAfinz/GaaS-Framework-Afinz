@@ -197,6 +197,7 @@ export const TAB_LABELS: Record<TabId, string> = {
   'comunicacoes-performance': 'Performance do Conteúdo',
   'comunicacoes-fluxo': 'Fluxo de Jornada',
   'comunicacoes-appsflyer-auditoria': 'Auditoria AppsFlyer',
+  'comunicacoes-plano': 'Plano de Comunicação',
   'comunicacoes-email-dinamico': 'Fábrica de E-mails',
 };
 

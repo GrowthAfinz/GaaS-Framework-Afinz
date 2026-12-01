@@ -45,3 +45,10 @@ describe('tabNavigation', () => {
     expect(resolveLearningTab('launch', '?view=learning&section=daily')).toBe('launch');
   });
 });
+
+
+it('abre o Plano de Comunicação pela rota própria e pelo link legado da Fábrica', () => {
+  expect(readTabFromSearch('?view=comunicacoes-plano&produto=nosso-pay-visa-classic')).toBe('comunicacoes-plano');
+  expect(readTabFromSearch('?view=comunicacoes-email-dinamico&fabrica=plano')).toBe('comunicacoes-plano');
+  expect(readTabFromSearch('?view=comunicacoes-email-dinamico')).toBe('comunicacoes-email-dinamico');
+});

@@ -30,6 +30,7 @@ const TAB_SLUGS: Record<TabId, string> = {
   'comunicacoes-performance': 'comunicacoes-performance',
   'comunicacoes-fluxo': 'comunicacoes-fluxo',
   'comunicacoes-appsflyer-auditoria': 'comunicacoes-appsflyer-auditoria',
+  'comunicacoes-plano': 'comunicacoes-plano',
   'comunicacoes-email-dinamico': 'comunicacoes-email-dinamico',
 };
 
@@ -40,7 +41,9 @@ const SLUG_TO_TAB = new Map<string, TabId>(
 const LEARNING_TABS = new Set<TabId>(['operacao', 'aprendizado-growth']);
 
 export function readTabFromSearch(search: string): TabId {
-  const slug = new URLSearchParams(search).get('view');
+  const params = new URLSearchParams(search);
+  const slug = params.get('view');
+  if (slug === 'comunicacoes-email-dinamico' && params.get('fabrica') === 'plano') return 'comunicacoes-plano';
   // O Diário de Bordo saiu do app; link antigo cai na Operação.
   if (slug === 'diario') return 'operacao';
   const tab = slug ? SLUG_TO_TAB.get(slug) : undefined;

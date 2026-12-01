@@ -5,7 +5,7 @@ import { StrategyWorkspace } from "./DynamicEmailWorkspace";
 import { parsePlanLink } from "../domain/planLink";
 import type { EmailStrategy, ProductContext } from "../domain/management";
 import { VDV_SAMPLES } from "../domain/vaiDeVisa";
-it("pede uma frente antes de mostrar os parceiros e mantém as três frentes visíveis", () => {
+it("abre o catálogo sem selecionar uma ficha e mantém as três frentes visíveis", () => {
   const html = renderToStaticMarkup(
     <StrategyWorkspace
       rulers={[]}
@@ -25,7 +25,7 @@ it("pede uma frente antes de mostrar os parceiros e mantém as três frentes vis
       onSavedGuardrail={() => {}}
     />,
   );
-  expect(html).toContain("Selecione uma frente");
+  expect(html).toContain("Selecione um produto");
   expect(html).toContain("Aquisição");
   expect(html).toContain("Ciclo de Vida");
   expect(html).toContain("Rentabilização");
@@ -70,7 +70,7 @@ it.each(tiers)("abre a ficha e a régua %s do Super Nosso", (tier) => {
       onSavedGuardrail={() => {}}
     />,
   );
-  expect(html).toMatch(new RegExp(`aria-selected="true"[^>]*>Nosso Pay Visa ${tier}<`));
+  expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*>Nosso Pay Visa ${tier}<`));
   expect(html).toContain(`<option value="CRM ${tier}" selected="">`);
-  expect(html).toContain(`Ficha de Produto — Nosso Pay Visa ${tier}`);
+  expect(html).toContain(`Nosso Pay Visa ${tier}</h2>`);
 });

@@ -21,6 +21,7 @@ export type PlanLink = {
   product?: string;
   ruler?: string;
   email?: string;
+  section?: 'ficha' | 'reguas' | 'beneficios';
 };
 
 export function slugify(value: string): string {
@@ -36,7 +37,7 @@ const fields = { partner: 'parceiro', product: 'produto', ruler: 'regua' } as co
 
 export function parsePlanLink(search: string): PlanLink {
   const params = new URLSearchParams(search);
-  const mode = fromSlug(modes, params.get('fabrica')) ?? 'briefings';
+  const mode = params.get('view') === 'comunicacoes-plano' ? 'strategy' : fromSlug(modes, params.get('fabrica')) ?? 'briefings';
   const result: PlanLink = { mode };
   if (mode !== 'strategy') return result;
 
@@ -48,20 +49,28 @@ export function parsePlanLink(search: string): PlanLink {
   }
   const email = params.get('email')?.trim();
   if (email) result.email = email;
+  const section = params.get('secao');
+  if (section === 'ficha' || section === 'reguas' || section === 'beneficios') result.section = section;
   return result;
 }
 
 export function buildPlanLink(state: PlanLink, search = ''): string {
   const params = new URLSearchParams(search);
-  if (!params.has('view')) params.set('view', 'comunicacoes-email-dinamico');
-  params.set('fabrica', modes[state.mode]);
-  for (const field of ['frente', ...Object.values(fields), 'email']) params.delete(field);
+  if (state.mode === 'strategy') {
+    params.set('view', 'comunicacoes-plano');
+    params.delete('fabrica');
+  } else {
+    if (!params.has('view') || params.get('view') === 'comunicacoes-plano') params.set('view', 'comunicacoes-email-dinamico');
+    params.set('fabrica', modes[state.mode]);
+  }
+  for (const field of ['frente', ...Object.values(fields), 'email', 'secao']) params.delete(field);
   if (state.mode === 'strategy') {
     if (state.front) params.set('frente', fronts[state.front]);
     for (const field of Object.keys(fields) as (keyof typeof fields)[]) {
       const slug = slugify(state[field] ?? '');
       if (slug) params.set(fields[field], slug);
     }
+    if (state.section) params.set('secao', state.section);
     if (state.email?.trim()) params.set('email', state.email.trim());
   }
   return `?${params}`;
