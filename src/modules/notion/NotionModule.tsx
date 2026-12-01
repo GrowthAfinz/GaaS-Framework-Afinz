@@ -166,7 +166,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       const team = creditStageTeam(db, stage);
       const pageId = generateId('page_row');
       const rowId = addRowToDatabase(databaseId, {
-        prop_title: 'Novo pedido',
+        prop_title: 'Nova base',
         ...(stage ? { prop_status: stage } : {}),
         ...(team ? { prop_team: team } : {}),
         ...initialProps,
@@ -236,7 +236,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   }, [ctx.projects, updateDatabaseRow, showToast]);
   const deleteRow = useCallback((databaseId: string, rowId: string) => {
     if (databaseId !== TASKS_DB) {
-      if (!isCreditBases(databaseId) || window.confirm('Excluir este pedido de Bases de Crédito?')) {
+      if (!isCreditBases(databaseId) || window.confirm('Excluir esta base de crédito?')) {
         deleteDatabaseRow(databaseId, rowId);
       }
       return;
@@ -351,6 +351,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
         if (!kind) return { rename: true, color: true, reorder: true, remove: 'excluir', uses };
         const inUse = uses ? `Em uso em ${uses} ${uses === 1 ? 'item' : 'itens'}: troque antes de arquivar.` : undefined;
         if (kind === 'frente') return { rename: true, color: true, reorder: true, remove: inUse ? null : 'arquivar', uses, removeBlock: inUse, syncNote: 'Muda também na Visão Daily e no quadro.' };
+        if (kind === 'partner' && isCreditBases(dbId)) return { rename: true, color: true, reorder: true, remove: inUse ? null : 'arquivar', uses, removeBlock: inUse, syncNote: 'A cor vale só nas Bases de Crédito. Nome e ordem são compartilhados com a Visão Daily.' };
         if (kind === 'partner') return { rename: true, color: true, reorder: true, remove: inUse ? null : 'arquivar', uses, removeBlock: inUse, syncNote: 'Muda também na Visão Daily, no quadro e nas Bases de Crédito.' };
         if (kind === 'project') return { rename: true, color: false, reorder: false, remove: inUse ? null : 'arquivar', uses, removeBlock: inUse, syncNote: 'Muda também na Visão Daily. A cor vem da frente.' };
         return { rename: ctx.canEditTasks, color: false, reorder: false, remove: null, uses, removeBlock: 'Arquive a iniciativa na aba Iniciativas.', syncNote: 'Muda também na aba Iniciativas.' };
@@ -411,6 +412,17 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
         const index = options.findIndex(o => o.id === optionId);
         if (index < 0) return;
         const option = options[index];
+        if (isCreditBases(dbId) && propId === 'prop_partner' && changes.color !== undefined) {
+          const creditColor = changes.color;
+          patchDb(dbId, db => ({
+            ...db,
+            properties: db.properties.map(property => property.id === propId ? {
+              ...property,
+              options: property.options?.map(item => item.id === optionId ? { ...item, creditColor } : item),
+            } : property),
+          }));
+          return;
+        }
         const name = (changes.name ?? option.name).trim().replace(/\s+/g, ' ');
         if (!name) throw new Error('O nome não pode ficar vazio.');
         if (options.some(o => o.id !== optionId && o.name.toLowerCase() === name.toLowerCase())) throw new Error('Já existe uma opção com esse nome.');

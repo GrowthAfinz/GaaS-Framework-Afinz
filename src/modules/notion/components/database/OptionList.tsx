@@ -33,8 +33,9 @@ export const OptionList: React.FC<{
   selected?: string[];
   /** Sem busca ativa: arrastar só faz sentido com a lista inteira na tela. */
   canDrag: boolean;
+  colorOnly?: boolean;
   onPick?: (name: string) => void;
-}> = ({ databaseId, property, options, selected = [], canDrag, onPick }) => {
+}> = ({ databaseId, property, options, selected = [], canDrag, colorOnly = false, onPick }) => {
   const edit = useNotionEdit();
   const lock = databaseId ? edit.lockOf(databaseId, property.id) : null;
   const editable = Boolean(databaseId && edit.editOption) && lock !== 'fixed';
@@ -57,7 +58,9 @@ export const OptionList: React.FC<{
   return (
     <>
       {options.map(opt => {
-        const caps = editable ? capsOf(opt.id) : null;
+        const caps = editable
+          ? colorOnly ? { ...capsOf(opt.id), rename: false, reorder: false, remove: null, removeBlock: undefined, syncNote: undefined } : capsOf(opt.id)
+          : null;
         const drag = Boolean(caps?.reorder && canDrag);
         const open = openId === opt.id;
         return (
@@ -75,12 +78,12 @@ export const OptionList: React.FC<{
                 </span>
               )}
               <button type="button" onClick={() => (onPick ? onPick(opt.name) : setOpenId(open ? null : opt.id))} className="flex-1 flex items-center justify-between px-1.5 py-1 text-left min-w-0">
-                <span className={`px-2 py-0.5 rounded truncate ${OPTION_COLOR_CLASSES[opt.color] || OPTION_COLOR_CLASSES.gray}`}>{opt.name}</span>
+                <span className={`px-2 py-0.5 rounded truncate ${OPTION_COLOR_CLASSES[opt.creditColor ?? opt.color] || OPTION_COLOR_CLASSES.gray}`}>{opt.name}</span>
                 {selected.includes(opt.name) && <Check size={12} className="text-blue-500 shrink-0" />}
               </button>
               {editable && (
                 <button type="button" onClick={() => { setErr(''); setOpenId(open ? null : opt.id); }}
-                  aria-label={`Editar opção ${opt.name}`} title="Renomear, cor, tirar"
+                  aria-label={`Editar opção ${opt.name}`} title={colorOnly ? "Editar cor" : "Renomear, cor, tirar"}
                   className={`p-1 mr-1 rounded text-[var(--notion-text-muted)] hover:bg-[var(--notion-border)] hover:text-[var(--notion-text)] ${open ? 'opacity-100' : 'opacity-0 group-hover/opt:opacity-100 focus:opacity-100'}`}>
                   <MoreHorizontal size={13} />
                 </button>
@@ -123,21 +126,21 @@ const OptionEditor: React.FC<{ databaseId: string; property: DatabaseProperty; o
   };
   return (
     <div className="mx-1 mb-1 mt-0.5 rounded-md border border-[var(--notion-border)] bg-[var(--notion-card)] p-2 shadow-sm" onClick={e => e.stopPropagation()}>
-      <input autoFocus={caps.rename} value={name} disabled={!caps.rename || busy} aria-label="Nome da opção"
+      {caps.rename && <input autoFocus={caps.rename} value={name} disabled={!caps.rename || busy} aria-label="Nome da opção"
         onChange={e => setName(e.target.value)} onBlur={rename}
         onKeyDown={e => {
           e.stopPropagation();
           if (e.key === 'Enter') { e.preventDefault(); rename(); }
           if (e.key === 'Escape') { setName(option.name); onDone(); }
         }}
-        className="w-full rounded border border-[var(--notion-border)] bg-transparent px-2 py-1 text-[var(--notion-text)] focus:outline-none focus:border-blue-400 disabled:opacity-60" />
+        className="w-full rounded border border-[var(--notion-border)] bg-transparent px-2 py-1 text-[var(--notion-text)] focus:outline-none focus:border-blue-400 disabled:opacity-60" />}
       {caps.color && (
         <div className="mt-2 grid grid-cols-5 gap-1" role="group" aria-label="Cor">
           {COLOR_NAMES.map(([c, label]) => (
             <button key={c} type="button" title={label} aria-label={label} disabled={busy}
               onClick={() => void run(() => edit.editOption?.(databaseId, property.id, option.id, { color: c }), 'Não foi possível trocar a cor.')}
-              className={`h-5 rounded ${OPTION_COLOR_CLASSES[c]} flex items-center justify-center ring-offset-1 ${option.color === c ? 'ring-2 ring-blue-400' : 'hover:ring-1 hover:ring-[var(--notion-border)]'}`}>
-              {option.color === c && <Check size={10} />}
+              className={`h-5 rounded ${OPTION_COLOR_CLASSES[c]} flex items-center justify-center ring-offset-1 ${(option.creditColor ?? option.color) === c ? 'ring-2 ring-blue-400' : 'hover:ring-1 hover:ring-[var(--notion-border)]'}`}>
+              {(option.creditColor ?? option.color) === c && <Check size={10} />}
             </button>
           ))}
         </div>

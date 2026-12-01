@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CREDIT_FUNNEL_KEY, CreditFunnel, type CreditFunnelData } from './CreditFunnel';
 import {
   Plus,
   Trash2,
@@ -34,6 +36,7 @@ import { isCreditBases } from '../../gaas/creditBases';
 interface TableViewProps {
   database: NotionDatabase;
   layoutKey?: string;
+  columnSettingsHost?: HTMLDivElement | null;
   visiblePropertyIds?: string[];
   filteredRows: DatabaseRow[];
   users?: NotionUser[];
@@ -55,6 +58,7 @@ const LEAD = 44; // coluna da alça de arrastar e da caixa de seleção
 export const TableView: React.FC<TableViewProps> = ({
   database,
   layoutKey,
+  columnSettingsHost,
   visiblePropertyIds,
   filteredRows,
   users = [],
@@ -78,6 +82,10 @@ export const TableView: React.FC<TableViewProps> = ({
   // A seleção só guarda linhas que continuam na tela (filtro, exclusão).
   useEffect(() => { setSelected(sel => sel.filter(id => filteredRows.some(r => r.id === id))); }, [filteredRows]);
 
+  const [funnelRowId, setFunnelRowId] = useState<string>();
+  const creditBases = isCreditBases(database.id);
+  const selectedBase = creditBases && selected.length === 1 ? filteredRows.find(row => row.id === selected[0]) : undefined;
+  const funnelRow = creditBases ? database.rows.find(row => row.id === funnelRowId) : undefined;
   const layout = useColumnLayout(layoutKey);
   const movable = database.properties.filter(prop => !layoutKey || prop.type === 'title' || !visiblePropertyIds || visiblePropertyIds.includes(prop.id));
   const title = movable.find(prop => prop.type === 'title');
@@ -152,12 +160,24 @@ export const TableView: React.FC<TableViewProps> = ({
 
   const headCls = 'nt-th relative px-3 py-2 text-left text-[12px] font-semibold text-[var(--notion-text-muted)]';
 
+  const columnControls = layoutKey && <ColumnControls columns={columns.map(prop => ({
+      id: prop.id, label: prop.name, width: widthOf(prop.id), fixed: prop === title,
+    }))} label={creditBases ? 'Largura e ordem' : undefined} embedded={creditBases} onResize={layout.resize} onMove={move} onReset={layout.reset} />;
   return (
     <div>
-    {layoutKey && <ColumnControls columns={columns.map(prop => ({
-      id: prop.id, label: prop.name, width: widthOf(prop.id), fixed: prop === title,
-    }))} label={isCreditBases(database.id) ? 'Largura e ordem' : undefined} onResize={layout.resize} onMove={move} onReset={layout.reset} />}
-
+    {creditBases ? columnSettingsHost && createPortal(columnControls, columnSettingsHost) : columnControls}
+    {selectedBase && (!readOnly || selectedBase.properties[CREDIT_FUNNEL_KEY]) && <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
+      <strong>{String(selectedBase.properties[title?.id ?? 'prop_title'] || 'Base sem nome')}</strong>
+      <button type="button" onClick={() => setFunnelRowId(selectedBase.id)} className="rounded bg-cyan-700 px-3 py-1.5 font-semibold text-white hover:bg-cyan-800">
+        {selectedBase.properties[CREDIT_FUNNEL_KEY] ? 'Visualizar funil' : 'Criar funil'}
+      </button>
+    </div>}
+    {funnelRow && <CreditFunnel key={funnelRow.id}
+      name={String(funnelRow.properties[title?.id ?? 'prop_title'] || 'Base sem nome')}
+      saved={funnelRow.properties[CREDIT_FUNNEL_KEY] as CreditFunnelData | undefined}
+      onClose={() => setFunnelRowId(undefined)}
+      onSave={readOnly ? undefined : data => onUpdateRow(funnelRow.id, CREDIT_FUNNEL_KEY, data)}
+    />}
     {/* Barra da seleção: aparece quando há linhas marcadas */}
     {!readOnly && selected.length > 0 && (
       <div role="toolbar" aria-label="Ações das linhas selecionadas" className="mb-2 flex flex-wrap items-center gap-2 border border-[var(--notion-border)] bg-[var(--notion-card)] px-3 py-1.5 text-xs">
@@ -231,7 +251,7 @@ export const TableView: React.FC<TableViewProps> = ({
         <tbody>
           {isCreditBases(database.id) && filteredRows.length === 0 && (
             <tr><td className="p-4 text-[var(--notion-text-muted)]" colSpan={columns.length + (readOnly ? 0 : 1)}>
-              {database.rows.length ? 'Nenhum pedido corresponde aos filtros.' : 'Nenhum pedido cadastrado.'}
+              {database.rows.length ? 'Nenhuma base encontrada.' : 'Nenhuma base cadastrada.'}
             </td></tr>
           )}
           {filteredRows.map((row) => {
@@ -296,7 +316,7 @@ export const TableView: React.FC<TableViewProps> = ({
           onClick={onAddRow}
           className="flex items-center gap-1.5 px-1.5 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)] font-medium transition-colors"
         >
-          <Plus size={14} /> Novo
+          <Plus size={14} /> {creditBases ? "Nova base" : "Novo"}
         </button>}
         <span className="tabular-nums">{filteredRows.length} {filteredRows.length === 1 ? 'item' : 'itens'}</span>
       </div>

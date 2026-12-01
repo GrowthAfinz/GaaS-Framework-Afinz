@@ -35,16 +35,17 @@ interface Column {
   fixed?: boolean;
 }
 
-export function ColumnControls({ columns, onResize, onMove, onReset, label = 'Colunas' }: {
+export function ColumnControls({ columns, onResize, onMove, onReset, label = 'Colunas', embedded = false }: {
   columns: Column[];
   label?: string;
+  embedded?: boolean;
   onResize: (id: string, width: number) => void;
   onMove?: (id: string, target: string) => void;
   onReset: () => void;
 }) {
-  return <details className="nt-column-menu">
-    <summary><Columns3 size={14} /> {label}</summary>
-    <div className="nt-column-panel">
+  return <details className={embedded ? "border-t border-[var(--notion-border)] pt-1" : "nt-column-menu"}>
+    <summary className={embedded ? "flex cursor-pointer items-center gap-2 rounded px-2 py-2 font-semibold hover:bg-[var(--notion-hover)]" : undefined}><Columns3 size={14} /> {label}</summary>
+    <div className={embedded ? "p-2" : "nt-column-panel"}>
       {columns.map((column, index) => <div key={column.id} className="nt-column-setting">
         <label>
           <span title={column.label}>{column.label}</span>

@@ -3,6 +3,8 @@ import { Lock, Pencil, Trash2 } from 'lucide-react';
 import type { DatabaseProperty } from '../../types/notion';
 import { useNotionEdit } from './editContext';
 import { DatabasePopup } from './DatabasePopup';
+import { isCreditBases } from '../../gaas/creditBases';
+import { OptionList } from './OptionList';
 import { OptionSettings } from './OptionSettings';
 
 /** Cabeçalho de coluna com renomear e excluir (adição GaaS). Colunas que espelham a tarefa ficam travadas. */
@@ -12,6 +14,7 @@ export const PropertyHeader: React.FC<{ databaseId: string; property: DatabasePr
   const [name, setName] = useState(property.name);
   const lock = edit.lockOf(databaseId, property.id);
   const locked = lock !== null;
+  const creditPartner = isCreditBases(databaseId) && property.id === 'prop_partner';
   const save = () => {
     const n = name.trim();
     if (n && n !== property.name) edit.renameProperty(databaseId, property.id, n);
@@ -22,11 +25,18 @@ export const PropertyHeader: React.FC<{ databaseId: string; property: DatabasePr
       <button onClick={() => { setName(property.name); setOpen(!open); }} className="flex items-center gap-1.5 w-full text-left hover:text-[var(--notion-text)]">
         {icon}
         <span className="truncate">{buttonLabel || property.name}</span>
-        {locked && <Lock size={10} className="shrink-0 opacity-0 group-hover/th:opacity-40" aria-label="Coluna travada" />}
+        {locked && !creditPartner && <Lock size={10} className="shrink-0 opacity-0 group-hover/th:opacity-40" aria-label="Coluna travada" />}
       </button>
       {open && (
-        <DatabasePopup title={buttonLabel || property.name} onClose={() => setOpen(false)}>
-            {locked ? (
+        <DatabasePopup title={buttonLabel || (creditPartner ? 'Cores de Frente / Parceiro' : property.name)} onClose={() => setOpen(false)}>
+            {creditPartner ? (
+              <>
+                <p className="mb-2 text-[var(--notion-text-muted)]">Escolha a cor da etiqueta nesta base.</p>
+                <div className="max-h-64 overflow-y-auto">
+                  <OptionList databaseId={databaseId} property={property} options={property.options || []} canDrag={false} colorOnly />
+                </div>
+              </>
+            ) : locked ? (
               <div className="text-[var(--notion-text-muted)] leading-relaxed">
                 {lock === 'synced'
                   ? 'As opções desta coluna vêm de outra tela do GaaS. Crie uma opção nova direto na célula.'

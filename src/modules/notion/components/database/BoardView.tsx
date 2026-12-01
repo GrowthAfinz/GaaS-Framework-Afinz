@@ -226,7 +226,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
                     {cardFooter?.(row)}
                   </div>
                   {creditBases && !readOnly && <select
-                    aria-label={`Mover ${row.properties[titleKey] || 'pedido'} para outra etapa`}
+                    aria-label={`Mover ${row.properties[titleKey] || (creditBases ? 'base' : 'item')} para outra etapa`}
                     className="mx-2 mb-2 mt-1 max-w-[calc(100%-1rem)] rounded border border-[var(--notion-border)] bg-[var(--notion-card)] px-1 text-xs"
                     value=""
                     onChange={event => onUpdateRow(row.id, groupProp.id, event.target.value)}

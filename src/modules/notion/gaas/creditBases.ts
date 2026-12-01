@@ -59,11 +59,16 @@ export interface CreditPartner { key: string; name: string; color: NotionColor; 
 export function withPartnerOptions(database: NotionDatabase, partners: CreditPartner[]): NotionDatabase {
   if (!isCreditBases(database.id) || !partners.length) return database;
   const live = partners.filter(p => !p.archived);
-  const known = new Set(partners.map(p => p.name.toLowerCase()));
+  const knownNames = new Set(partners.map(p => p.name.toLowerCase()));
+  const knownIds = new Set(partners.map(p => p.key));
   return { ...database, properties: database.properties.map(p => {
     if (p.id !== 'prop_partner') return p;
-    const legacy = (p.options || []).filter(o => !known.has(o.name.toLowerCase()));
-    return { ...p, options: [...live.map(x => ({ id: x.key, name: x.name, color: x.color })), ...legacy] };
+    const legacy = (p.options || []).filter(o => !knownIds.has(o.id) && !knownNames.has(o.name.toLowerCase()));
+    const overrides = new Map(p.options?.map(option => [option.id, option.creditColor]));
+    return { ...p, options: [...live.map(x => {
+      const creditColor = overrides.get(x.key);
+      return { id: x.key, name: x.name, color: x.color, ...(creditColor ? { creditColor } : {}) };
+    }), ...legacy] };
   }) };
 }
 export function configureCreditBases(workspace: NotionWorkspace, pageId: string, partners: CreditPartner[] = []): NotionWorkspace {
