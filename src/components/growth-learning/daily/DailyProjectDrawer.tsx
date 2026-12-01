@@ -66,7 +66,7 @@ export function DailyProjectDrawer({ project, frentes, partners, people, canEdit
             </select>
             <span className="k"><ListChecks />Iniciativa</span>
             <select value={project.initiative_id || ''} disabled={!canEdit} onChange={e => void onSave({ initiative_id: e.target.value })}>
-              <option value="">Sem iniciativa em Tarefas e atividades</option>
+              <option value="">Sem iniciativa em Tarefas e acompanhamento</option>
               {initiatives.map(i => <option key={i.id} value={i.id}>{i.title}</option>)}
             </select>
             <span className="k"><CalendarRange />Dias com registro</span>

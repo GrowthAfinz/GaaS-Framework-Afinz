@@ -1,5 +1,5 @@
 /**
- * Dados da janela da Tarefa. A janela é a mesma em Tarefas e atividades, no kanban da Visão Daily e na Wiki,
+ * Dados da janela da Tarefa. A janela é a mesma em Tarefas e acompanhamento, no kanban da Visão Daily e na Wiki,
  * então carrega tudo pelo id da Tarefa, sem depender da tela que a abriu.
  */
 import { supabase } from '../../../services/supabaseClient';

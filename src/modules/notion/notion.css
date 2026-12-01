@@ -111,6 +111,15 @@
     --nt-page-gutter: clamp(12px, 2vw, 28px);
 }
 
+/* Coluna larga das páginas com base (tabela, quadro, calendário): como no Notion e no Linear,
+   o conteúdo fica num miolo centralizado com largura máxima. Com a lateral aberta quase nada muda;
+   com a lateral fechada a sobra vira margem dos dois lados, em vez de ficar toda à direita. */
+.nt-tasks .nt-page-wide {
+    max-width: 1600px;
+    margin-inline: auto;
+    --nt-page-gutter: clamp(16px, 2.5vw, 48px);
+}
+
 .nt-tasks.nt-wiki-font {
     font-family: inherit;
 }

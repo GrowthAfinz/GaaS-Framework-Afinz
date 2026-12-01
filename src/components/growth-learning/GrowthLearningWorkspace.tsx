@@ -55,7 +55,7 @@ const SECTION_META: Record<
     icon: LucideIcon;
   }
 > = {
-  investigations: { label: "Tarefas e atividades", icon: ListChecks },
+  investigations: { label: "Tarefas e acompanhamento", icon: ListChecks },
   feed: { label: "Fila", icon: Inbox },
   "report-live": { label: "Report Live", icon: Presentation },
   bets: { label: "Apostas e Registros", icon: ListChecks },
@@ -290,7 +290,7 @@ export const GrowthLearningWorkspace: React.FC<
   );
 };
 
-/* Tarefas e atividades: módulo estilo Notion, carregado sob demanda e ocupando a altura livre da tela. */
+/* Tarefas e acompanhamento: módulo estilo Notion, carregado sob demanda e ocupando a altura livre da tela. */
 const NotionModule = lazy(() => import("../../modules/notion/NotionModule").then((m) => ({ default: m.NotionModule })));
 function NotionPane({ initialMonth }: { initialMonth: string }) {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -312,13 +312,13 @@ function NotionPane({ initialMonth }: { initialMonth: string }) {
   }, [legacy]);
   if (legacy) return (
     <div>
-      <button onClick={backToTasks} className="m-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">← Voltar para Tarefas e atividades</button>
+      <button onClick={backToTasks} className="m-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">← Voltar para Tarefas e acompanhamento</button>
       <TasksWorkspace initialMonth={initialMonth} />
     </div>
   );
   return (
     <div ref={ref} style={{ height }} className="border border-slate-200 border-t-0 bg-white">
-      <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500">Carregando Tarefas e atividades…</div>}>
+      <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500">Carregando Tarefas e acompanhamento…</div>}>
         <NotionModule />
       </Suspense>
     </div>

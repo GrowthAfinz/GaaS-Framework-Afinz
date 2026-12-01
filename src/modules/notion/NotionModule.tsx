@@ -42,11 +42,11 @@ export function NotionModule() {
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setError('');
-    loadNotion(me).then(setState).catch(() => setError('Não foi possível carregar Tarefas e atividades. Confira a conexão e tente de novo.'));
+    loadNotion(me).then(setState).catch(() => setError('Não foi possível carregar Tarefas e acompanhamento. Confira a conexão e tente de novo.'));
   }, [me]);
   useEffect(() => { load(); }, [load]);
   if (error) return <div className="nt-root flex h-full items-center justify-center gap-3 text-sm">{error}<button className="rounded-md border px-3 py-1.5" onClick={load}>Tentar de novo</button></div>;
-  if (!state) return <div className="nt-root flex h-full items-center justify-center text-sm text-[var(--notion-text-muted)]">Carregando Tarefas e atividades…</div>;
+  if (!state) return <div className="nt-root flex h-full items-center justify-center text-sm text-[var(--notion-text-muted)]">Carregando Tarefas e acompanhamento…</div>;
   return <NotionApp key={me || 'anon'} initial={state.workspace} ctx={state.ctx} seeded={state.seeded} />;
 }
 
@@ -947,7 +947,8 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       : 'nt-wiki-font';
 
   const hasBoard = Boolean(activePage.databaseId || activePage.blockIds.some(id => workspace.blocks[id]?.type === 'database_view'));
-  const widthClass = activePage.isFullWidth || hasBoard ? '' : 'max-w-4xl mx-auto';
+  // Página de texto fica na coluna de leitura; página com base ganha a coluna larga centralizada (fecha a lateral e o conteúdo vem para o meio).
+  const widthClass = activePage.isFullWidth || hasBoard ? 'nt-page-wide' : 'max-w-4xl mx-auto';
   const textScaleClass = activePage.isSmallText ? 'text-xs' : 'text-sm';
 
   return (

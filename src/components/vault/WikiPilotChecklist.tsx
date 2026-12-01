@@ -73,9 +73,9 @@ export function WikiPilotChecklist({ loader = loadPilotTasks, writer = saveWork,
     return groupKeys.has(fallback) ? fallback : groupList[0]?.key || 'prepare';
   };
   const activityTitle = insurance ? 'Tarefas: Construção e ativação de Seguros' : 'Tarefas: Construção do Piloto';
-  const defaultNote = insurance ? 'Mesmos registros de Tarefas e atividades · seis frentes com liberação própria · marcos documentais não certificam ativação no SFMC.' : 'Mesmos registros de Tarefas e atividades · 3 cards no piloto · quarto card e GRUPO_2 ficam para depois.';
+  const defaultNote = insurance ? 'Mesmos registros de Tarefas e acompanhamento · seis frentes com liberação própria · marcos documentais não certificam ativação no SFMC.' : 'Mesmos registros de Tarefas e acompanhamento · 3 cards no piloto · quarto card e GRUPO_2 ficam para depois.';
   const [data, setData] = useState<Awaited<ReturnType<typeof loadPilotTasks>> | null>(null);
-  /** Janela da Tarefa (a mesma de Tarefas e atividades e da Daily), por cima da nota. */
+  /** Janela da Tarefa (a mesma de Tarefas e acompanhamento e da Daily), por cima da nota. */
   const [taskOpen, setTaskOpen] = useState<string | null>(null);
   const [opened, setOpened] = useState(initiallyOpen), [pending, setPending] = useState(false);
   const [groups, setGroups] = useState<Record<string, boolean>>({});
@@ -423,7 +423,7 @@ export function WikiPilotChecklist({ loader = loadPilotTasks, writer = saveWork,
         </div>
       </div>}
       {!data && !error && <p role="status" className="px-4 py-3 text-xs text-slate-500">Consultando Tarefas…</p>}
-      {data && !data.canEdit && <p className="px-4 py-3 text-xs text-slate-500">As Tarefas seguem as permissões de Tarefas e atividades.</p>}
+      {data && !data.canEdit && <p className="px-4 py-3 text-xs text-slate-500">As Tarefas seguem as permissões de Tarefas e acompanhamento.</p>}
       {data?.canEdit && (canOrganize ? editGroups() : <>
         {!insurance && data.tasks.length < PILOT_KEYS.length && <p className="px-4 py-2 text-xs text-amber-800">Há Tarefas do piloto ainda não cadastradas. O marco de prontidão permanece pendente.</p>}
         {groupList.map(({ key: group, label: name }) => {
@@ -456,7 +456,7 @@ export function WikiPilotChecklist({ loader = loadPilotTasks, writer = saveWork,
         <textarea id="wiki-pilot-note" rows={2} readOnly={locked} className="mt-1 w-full resize-y rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs leading-5 text-slate-600 outline-none transition-colors hover:border-slate-300 focus:border-cyan-600 focus:ring-2 focus:ring-cyan-600/15" value={noteDraft ?? noteText} onChange={e => setNoteDraft(e.target.value)} onBlur={() => void saveNote()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setNoteDraft(null); e.currentTarget.blur(); } }}/>
       </div> : <p className="pilot-checklist-note border-t border-slate-100 px-4 py-3 text-xs leading-5 text-slate-400">{noteText}</p>}
       {canOrganize && <div className="pilot-edit-foot flex flex-wrap items-center justify-between gap-3 border-t border-teal-100 bg-teal-50/50 px-3 py-2 sm:px-4">
-        <span className="text-[11px] text-slate-500">Tirar da nota só esconde a Tarefa aqui; ela continua em Tarefas e atividades.</span>
+        <span className="text-[11px] text-slate-500">Tirar da nota só esconde a Tarefa aqui; ela continua em Tarefas e acompanhamento.</span>
         <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md bg-teal-700 px-3 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-50" disabled={busy} onClick={() => onEditingChange?.(false)}><Check size={13} strokeWidth={3}/>Concluir edição</button>
       </div>}
     </div>
