@@ -3,6 +3,8 @@ import { PoolAudienceControls } from './PoolAudienceControls';
 import { PoolOfferLibrary } from './PoolOfferLibrary';
 import { PoolCampaignReview } from './PoolCampaignReview';
 import { PoolOperationPlan } from './PoolOperationPlan';
+import { buildPlanLink, parsePlanLink, slugify, type PlanLink } from '../domain/planLink';
+import { onTabLinkClick, tabHref } from '../../../services/tabNavigation';
 import { strategyFront, strategyScope, poolComparison } from '../domain/poolCreation';
 import type { VdvSample } from '../domain/vaiDeVisa';
 import { VdvCampaignTree } from './VdvCampaignTree';
@@ -313,9 +315,14 @@ export const DynamicEmailWorkspace: React.FC = () => {
   const [template, setTemplate] = useState(() => initialSlotsRef.current.find((slot) => slot.isPrincipal)?.source ?? initialSlotsRef.current[0].source);
   const [savedTemplate, setSavedTemplate] = useState(() => initialSlotsRef.current.find((slot) => slot.isPrincipal)?.source ?? initialSlotsRef.current[0].source);
   const [templateSyncState, setTemplateSyncState] = useState('Carregando catálogo compartilhado…');
-  const [mode, setModeRaw] = useState<'briefings' | 'strategy' | 'reviews' | 'library' | 'template' | 'topo' | 'prompt'>('briefings');
+  const [planEntry, setPlanEntry] = useState(() => parsePlanLink(typeof window === 'undefined' ? '' : window.location.search));
+  const mode = planEntry.mode;
   const [vdvDirty,setVdvDirty] = useState(false);
-  const setMode = (next: typeof mode) => {setModeRaw(next);};
+  const setMode = (next: typeof mode, target: PlanLink = { mode: next }) => {
+    if (next === mode) return;
+    replaceFactoryUrl(target);
+    setPlanEntry(target);
+  };
   const [headerVariants, setHeaderVariants] = useState<HeaderVariant[]>([]);
   const [partnerAssets, setPartnerAssets] = useState<PartnerHeaderAsset[]>([]);
   const [vdvData, setVdvData] = useState<VdvData>(()=>{try{return JSON.parse(localStorage.getItem('gaas-vdv-draft-v1')??'null')??{briefing:[],movimento:[]};}catch{return {briefing:[],movimento:[]};}});
@@ -353,6 +360,8 @@ export const DynamicEmailWorkspace: React.FC = () => {
   const [reviewSuggestions, setReviewSuggestions] = useState<ExternalSuggestion[]>([]);
   const [rulers, setRulers] = useState<RulerStrategy[]>([]);
   const [factorySegments, setFactorySegments] = useState<EmailFactorySegment[]>([]);
+  const [planDataReady, setPlanDataReady] = useState(false);
+  const [briefingsReady, setBriefingsReady] = useState(false);
   const [managementState, setManagementState] = useState('Carregando camada gerencial…');
   const [assets, setAssets] = useState<EmailAsset[]>([]);
   const [legalTexts, setLegalTexts] = useState<LegalText[]>([]);
@@ -476,6 +485,7 @@ export const DynamicEmailWorkspace: React.FC = () => {
     if (reviewsResult.status === 'fulfilled') { setReviewRuns(reviewsResult.value.runs); setReviewSuggestions(reviewsResult.value.suggestions); }
     if (rulersResult.status === 'fulfilled') setRulers(rulersResult.value);
     if (segmentsResult.status === 'fulfilled') setFactorySegments(segmentsResult.value);
+    setPlanDataReady(true);
     setManagementState([strategiesResult, governanceResult, reviewsResult].every((result) => result.status === 'fulfilled') ? 'Sincronizado com o GaaS' : 'Parte da camada gerencial ainda não está disponível');
   };
   useEffect(() => { void refreshManagement(); }, []);
@@ -509,6 +519,7 @@ export const DynamicEmailWorkspace: React.FC = () => {
       setTemplateSlots(ensureVdvTemplate(effectiveSharedTemplates)); setPrincipalTemplateId(principal.id); setSelectedTemplateId(principal.id); setTemplate(principal.source); setSavedTemplate(principal.source);
       setTemplateSyncState('Compartilhado com todos os usuários');
     } else setTemplateSyncState('Cache local — falha ao sincronizar templates');
+    setBriefingsReady(true);
     setSyncState(briefings.status === 'fulfilled' ? 'Sincronizado com o GaaS' : 'Rascunho local — não sincronizado');
   }); void refreshTaxonomy(); }, []);
   const activeRows = useMemo(() => rows.filter((row) => row.__meta.status !== 'archived'), [rows]);
@@ -880,6 +891,13 @@ export const DynamicEmailWorkspace: React.FC = () => {
     setNewDefaults({ partner, segment, weekKey: `Semana ${Math.max(0, ...usedNumbers) + 1}` });
     setNewOpen(true);
   };
+  const reviewerPlan = (selection: ReviewerSelection): PlanLink => {
+    const matches = emailStrategies.filter((item) => item.partner === selection.partner && item.segment === selection.segment);
+    const strategy = matches.find((item) => item.weekKey === selection.weekKey) ?? matches[0];
+    return { mode: 'strategy', front: strategy ? strategyFront(strategy) : 'acquisition',
+      partner: selection.partner, ruler: selection.segment, product: strategy?.rulerProduct };
+  };
+
   const selectEmail = (id: string) => { setPoolReviewVersion(''); setSelectedWeek(null); setSelectedSegment(null); setSelectedId(id); };
   const duplicateGroup = (groupId: string) => {
     const sourceRows = rows.filter((row) => row.__meta.campaignGroupId === groupId && row.__meta.status !== 'archived');
@@ -1123,13 +1141,13 @@ export const DynamicEmailWorkspace: React.FC = () => {
         </div>
         <div className="ml-auto flex max-w-full min-w-0 flex-col items-end gap-2">
           <div className="flex max-w-full flex-wrap items-center rounded-xl bg-white/10 p-1" role="tablist" aria-label="Área da Fábrica de E-mails">
-            <button role="tab" aria-selected={mode === 'briefings'} onClick={() => setMode('briefings')} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'briefings' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>E-mails</button>
-            <button role="tab" aria-selected={mode === 'strategy'} onClick={() => setMode('strategy')} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'strategy' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Plano de Comunicação</button>
-            <button role="tab" aria-selected={mode === 'prompt'} onClick={() => setMode('prompt')} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'prompt' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Prompt e IA</button>
-            <button role="tab" aria-selected={mode === 'reviews'} onClick={() => setMode('reviews')} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'reviews' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Revisões</button>
-            <button role="tab" aria-selected={mode === 'library'} onClick={() => setMode('library')} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'library' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}><Images className="mr-1.5 inline" size={14}/>Biblioteca de ativos</button>
-            <button role="tab" aria-selected={mode === 'template'} onClick={() => setMode('template')} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'template' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}><Code2 className="mr-1.5 inline" size={14}/>Template-fonte</button>
-            <button role="tab" aria-selected={mode === 'topo'} onClick={() => setMode('topo')} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'topo' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}><Sparkles className="mr-1.5 inline" size={14}/>Header e ofertas</button>
+            <a role="tab" aria-selected={mode === 'briefings'} href={factoryHref({ mode: 'briefings' })} onClick={onTabLinkClick(() => setMode('briefings'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'briefings' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>E-mails</a>
+            <a role="tab" aria-selected={mode === 'strategy'} href={factoryHref({ mode: 'strategy' })} onClick={onTabLinkClick(() => setMode('strategy'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'strategy' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Plano de Comunicação</a>
+            <a role="tab" aria-selected={mode === 'prompt'} href={factoryHref({ mode: 'prompt' })} onClick={onTabLinkClick(() => setMode('prompt'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'prompt' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Prompt e IA</a>
+            <a role="tab" aria-selected={mode === 'reviews'} href={factoryHref({ mode: 'reviews' })} onClick={onTabLinkClick(() => setMode('reviews'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'reviews' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}>Revisões</a>
+            <a role="tab" aria-selected={mode === 'library'} href={factoryHref({ mode: 'library' })} onClick={onTabLinkClick(() => setMode('library'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'library' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}><Images className="mr-1.5 inline" size={14}/>Biblioteca de ativos</a>
+            <a role="tab" aria-selected={mode === 'template'} href={factoryHref({ mode: 'template' })} onClick={onTabLinkClick(() => setMode('template'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'template' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}><Code2 className="mr-1.5 inline" size={14}/>Template-fonte</a>
+            <a role="tab" aria-selected={mode === 'topo'} href={factoryHref({ mode: 'topo' })} onClick={onTabLinkClick(() => setMode('topo'))} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'topo' ? 'bg-white text-slate-900 shadow-sm' : 'text-cyan-50 hover:bg-white/10'}`}><Sparkles className="mr-1.5 inline" size={14}/>Header e ofertas</a>
           </div>
           {mode === 'briefings' && <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" aria-expanded={briefingBoxOpen} aria-controls="email-briefing-inbox"
@@ -1151,7 +1169,7 @@ export const DynamicEmailWorkspace: React.FC = () => {
       </div>
     </header>
 
-    {mode === 'prompt' ? <PromptAiWorkspace context={{ briefings: rows, emailStrategies, rulers, productContexts, productGuardrails, assets, templates: templateSlots }} onSave={async (text,file,sha256,choices) => { const saved = await saveEmailInputDrafts(text,file,sha256,choices,rows); const fresh = await loadBriefings(); setRows(fresh); await refreshManagement(); return saved; }} onOpen={(id) => { setSelectedId(id); setMode('briefings'); }}/> : mode === 'strategy' ? <StrategyWorkspace rulers={rulers} vdvData={vdvData} vdvSample={vdvSample} onVdvSample={setVdvSample} today={previewSendDate} onDate={setPreviewSendDate} initialRow={selected} strategies={emailStrategies} contexts={productContexts} guardrails={productGuardrails} rows={rows} syncState={managementState} onRefresh={() => void refreshManagement()} onSaved={(saved) => setEmailStrategies((current) => current.map((item) => item.id === saved.id ? saved : item))} onSavedContext={(saved) => setProductContexts((current) => current.map((item) => item.id === saved.id ? saved : item))} onSavedGuardrail={(saved) => setProductGuardrails((current) => current.map((item) => item.id === saved.id ? saved : item))}/> : mode === 'reviews' ? <ExternalReviewWorkspace aiContext={{ briefings: rows, emailStrategies, rulers, segments: factorySegments, productContexts, productGuardrails, assets, legalTexts, templates: templateSlots, signatureSettings, reviewRuns, reviewSuggestions, defaultPartner: selected?.__meta.partner }} runs={reviewRuns} suggestions={reviewSuggestions} syncState={managementState} onRefresh={() => void refreshManagement()} onDecide={async (id, status) => { await decideExternalSuggestion(id, status); await refreshManagement(); }}/> : mode === 'template' ? <TemplateSourceWorkspace slots={templateSlots} selectedId={effectiveSelectedId} principalId={effectivePrincipalId} source={template} syncState={templateSyncState} fileRef={templateFileRef} onSelect={selectTemplateSlot} onSourceChange={setTemplate} onRename={(id, name) => setTemplateSlots((current) => current.map((slot) => slot.id === id ? { ...slot, name } : slot))} onSave={() => void saveTemplate()} onCreate={() => void createTemplateSlot()} onUpload={(file) => void uploadTemplate(file)} onDuplicate={(id) => void duplicateTemplateSlot(id)} onDelete={(id) => void deleteTemplateSlot(id)} onMakePrincipal={(id) => void makeTemplatePrincipal(id)}/> : mode === 'topo' ? <TopoV10Workspace variants={headerVariants} onVariantsChange={setHeaderVariants} assets={partnerAssets} onAssetsChange={setPartnerAssets} offers={poolOffers} onOffersChange={setPoolOffers} signatureSettings={signatureSettings} onAnnounce={setAnnouncement}/> : mode === 'library' ? <div><div className="mt-3 flex gap-1 rounded-xl border border-slate-200 bg-white p-1">{([['images','Imagens'],['offers','Ofertas Visa']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={libraryView===id} onClick={()=>setLibraryView(id)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${libraryView===id?'bg-cyan-50 text-cyan-900':'text-slate-500'}`}>{label}</button>)}</div>{libraryView==='images'?<AssetLibrary assets={assets} setAssets={setAssets} taxonomy={taxonomy}/>:<PoolOfferLibrary assets={assets} data={vdvData} onChange={data=>{setVdvData(data);setVdvDirty(true);}} today={previewSendDate} saving={catalogSaving} message={catalogMessage} onSave={()=>void savePoolCatalog()}/>}</div> :
+    {mode === 'prompt' ? <PromptAiWorkspace context={{ briefings: rows, emailStrategies, rulers, productContexts, productGuardrails, assets, templates: templateSlots }} onSave={async (text,file,sha256,choices) => { const saved = await saveEmailInputDrafts(text,file,sha256,choices,rows); const fresh = await loadBriefings(); setRows(fresh); await refreshManagement(); return saved; }} onOpen={(id) => { setSelectedId(id); setMode('briefings'); }}/> : mode === 'strategy' ? (!planDataReady || !briefingsReady) ? <p role="status" className="p-3 text-sm text-slate-600">Carregando Plano de Comunicação…</p> : <StrategyWorkspace initialLink={planEntry} rulers={rulers} vdvData={vdvData} vdvSample={vdvSample} onVdvSample={setVdvSample} today={previewSendDate} onDate={setPreviewSendDate} initialRow={selected} strategies={emailStrategies} contexts={productContexts} guardrails={productGuardrails} rows={rows} syncState={managementState} onRefresh={() => void refreshManagement()} onSaved={(saved) => setEmailStrategies((current) => current.map((item) => item.id === saved.id ? saved : item))} onSavedContext={(saved) => setProductContexts((current) => current.map((item) => item.id === saved.id ? saved : item))} onSavedGuardrail={(saved) => setProductGuardrails((current) => current.map((item) => item.id === saved.id ? saved : item))}/> : mode === 'reviews' ? <ExternalReviewWorkspace aiContext={{ briefings: rows, emailStrategies, rulers, segments: factorySegments, productContexts, productGuardrails, assets, legalTexts, templates: templateSlots, signatureSettings, reviewRuns, reviewSuggestions, defaultPartner: selected?.__meta.partner }} runs={reviewRuns} suggestions={reviewSuggestions} syncState={managementState} onRefresh={() => void refreshManagement()} onDecide={async (id, status) => { await decideExternalSuggestion(id, status); await refreshManagement(); }}/> : mode === 'template' ? <TemplateSourceWorkspace slots={templateSlots} selectedId={effectiveSelectedId} principalId={effectivePrincipalId} source={template} syncState={templateSyncState} fileRef={templateFileRef} onSelect={selectTemplateSlot} onSourceChange={setTemplate} onRename={(id, name) => setTemplateSlots((current) => current.map((slot) => slot.id === id ? { ...slot, name } : slot))} onSave={() => void saveTemplate()} onCreate={() => void createTemplateSlot()} onUpload={(file) => void uploadTemplate(file)} onDuplicate={(id) => void duplicateTemplateSlot(id)} onDelete={(id) => void deleteTemplateSlot(id)} onMakePrincipal={(id) => void makeTemplatePrincipal(id)}/> : mode === 'topo' ? <TopoV10Workspace variants={headerVariants} onVariantsChange={setHeaderVariants} assets={partnerAssets} onAssetsChange={setPartnerAssets} offers={poolOffers} onOffersChange={setPoolOffers} signatureSettings={signatureSettings} onAnnounce={setAnnouncement}/> : mode === 'library' ? <div><div className="mt-3 flex gap-1 rounded-xl border border-slate-200 bg-white p-1">{([['images','Imagens'],['offers','Ofertas Visa']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={libraryView===id} onClick={()=>setLibraryView(id)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${libraryView===id?'bg-cyan-50 text-cyan-900':'text-slate-500'}`}>{label}</button>)}</div>{libraryView==='images'?<AssetLibrary assets={assets} setAssets={setAssets} taxonomy={taxonomy}/>:<PoolOfferLibrary assets={assets} data={vdvData} onChange={data=>{setVdvData(data);setVdvDirty(true);}} today={previewSendDate} saving={catalogSaving} message={catalogMessage} onSave={()=>void savePoolCatalog()}/>}</div> :
     <main className="pt-4">
       {importMessages.length > 0 && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">{importMessages.map((message) => <div key={message}>{message}</div>)}</div>}
 
@@ -1214,7 +1232,7 @@ export const DynamicEmailWorkspace: React.FC = () => {
 
         {briefingBoxOpen && <ResizeHandle label="Ajustar largura da Caixa de briefings" onPointerDown={startColDrag(0)} onReset={resetCols}/>}
 
-        {poolReviewVersion ? <PoolCampaignReview rows={activeRows.filter(r=>r.__editor?.contentVersion===poolReviewVersion)} data={vdvData} sample={vdvSample} today={previewSendDate} templates={templateSlots} onClose={()=>setPoolReviewVersion('')} onOpen={(id,sample)=>{setVdvSample(sample);setPoolReviewVersion('');selectEmail(id);}}/> : selectedSegment ? <div className="min-w-0"><WeekReviewer selection={selectedSegment} groups={selectedSegmentGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onDuplicateRuler={() => setDuplicateRulerOpen(true)} onOpenPlan={() => setMode('strategy')}/></div> : selectedWeek ? <div className="min-w-0"><WeekReviewer selection={selectedWeek} groups={selectedWeekGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onNewEmail={() => openNewBriefing(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} onDuplicate={() => duplicateWeek(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} onOpenPlan={() => setMode('strategy')}/></div> : selected ? <section id="email-editor-panel" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Editor do briefing selecionado"
+        {poolReviewVersion ? <PoolCampaignReview rows={activeRows.filter(r=>r.__editor?.contentVersion===poolReviewVersion)} data={vdvData} sample={vdvSample} today={previewSendDate} templates={templateSlots} onClose={()=>setPoolReviewVersion('')} onOpen={(id,sample)=>{setVdvSample(sample);setPoolReviewVersion('');selectEmail(id);}}/> : selectedSegment ? <div className="min-w-0"><WeekReviewer selection={selectedSegment} groups={selectedSegmentGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onDuplicateRuler={() => setDuplicateRulerOpen(true)} planHref={factoryHref(reviewerPlan(selectedSegment))} onOpenPlan={() => setMode('strategy', reviewerPlan(selectedSegment))}/></div> : selectedWeek ? <div className="min-w-0"><WeekReviewer selection={selectedWeek} groups={selectedWeekGroups} strategies={emailStrategies} issuesByRow={issuesByRow} selectedId={selected?.__id ?? ''} onSelect={setSelectedId} onEdit={(id) => selectEmail(id)} onNewEmail={() => openNewBriefing(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} onDuplicate={() => duplicateWeek(selectedWeek.partner, selectedWeek.segment, selectedWeek.weekKey)} planHref={factoryHref(reviewerPlan(selectedWeek))} onOpenPlan={() => setMode('strategy', reviewerPlan(selectedWeek))}/></div> : selected ? <section id="email-editor-panel" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Editor do briefing selecionado"
           onFocusCapture={(event) => {
             const block = (event.target as HTMLElement).closest('[id^="eb-"]');
             if (block) setSelectedStructureBlock(block.id.slice(3));
@@ -1535,7 +1553,7 @@ const TreeActionMenu = ({ label, open, onToggle, items }: { label: string; open:
 
 const REVIEWER_GRID = 'grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_92px_58px_30px]';
 
-const WeekReviewer = ({ selection, groups, strategies, issuesByRow, selectedId, onSelect, onEdit, onNewEmail, onDuplicate, onDuplicateRuler, onOpenPlan }: { selection: ReviewerSelection; groups: EditorialGroup[]; strategies: EmailStrategy[]; issuesByRow: Map<string, ValidationIssue[]>; selectedId: string; onSelect: (id: string) => void; onEdit: (id: string) => void; onNewEmail?: () => void; onDuplicate?: () => void; onDuplicateRuler?: () => void; onOpenPlan?: () => void }) => {
+const WeekReviewer = ({ selection, groups, strategies, issuesByRow, selectedId, onSelect, onEdit, onNewEmail, onDuplicate, onDuplicateRuler, planHref, onOpenPlan }: { selection: ReviewerSelection; groups: EditorialGroup[]; strategies: EmailStrategy[]; issuesByRow: Map<string, ValidationIssue[]>; selectedId: string; onSelect: (id: string) => void; onEdit: (id: string) => void; onNewEmail?: () => void; onDuplicate?: () => void; onDuplicateRuler?: () => void; planHref?: string; onOpenPlan?: () => void }) => {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const toggleRow = (id: string) => setExpandedRows((current) => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const summaries = groups.map((group) => {
@@ -1611,7 +1629,7 @@ const WeekReviewer = ({ selection, groups, strategies, issuesByRow, selectedId, 
               </div>}
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" onClick={() => onEdit(editId)} className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#07595b] px-2.5 text-[11px] font-bold text-white outline-none hover:bg-[#064c4e] focus-visible:ring-2 focus-visible:ring-cyan-500"><Pencil size={12}/>Editar e-mail</button>
-                {onOpenPlan && <button type="button" onClick={onOpenPlan} className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-cyan-800 outline-none hover:border-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500">Ver no Plano de Comunicação →</button>}
+                {planHref && onOpenPlan && <a href={planHref} onClick={onTabLinkClick(onOpenPlan)} className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-cyan-800 outline-none hover:border-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500">Ver no Plano de Comunicação →</a>}
               </div>
             </div>}
           </div>;
@@ -1947,17 +1965,69 @@ const ProductRecap = ({ context, guardrails, productName, onSaved, onSavedGuardr
   </section>;
 };
 
-export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, today, onDate, initialRow, strategies, contexts, guardrails, rows, syncState, onRefresh, onSaved, onSavedContext, onSavedGuardrail }: { rulers:RulerStrategy[]; vdvData:VdvData; vdvSample:VdvSample; onVdvSample:(sample:VdvSample)=>void; today:string; onDate:(date:string)=>void; initialRow?:WorkspaceBriefing; strategies: EmailStrategy[]; contexts: ProductContext[]; guardrails: ProductGuardrail[]; rows: WorkspaceBriefing[]; syncState: string; onRefresh: () => void; onSaved: (strategy: EmailStrategy) => void; onSavedContext: (context: ProductContext) => void; onSavedGuardrail: (guardrail: ProductGuardrail) => void }) => {
-  const [front,setFront]=useState<''|'acquisition'|'lifecycle'|'monetization'>('');
+function factoryHref(state: PlanLink) {
+  if (typeof window === 'undefined') return buildPlanLink(state);
+  return tabHref('comunicacoes-email-dinamico', buildPlanLink(state, window.location.search)) + window.location.hash;
+}
+
+function replaceFactoryUrl(state: PlanLink) {
+  const href = factoryHref(state);
+  if (href !== window.location.pathname + window.location.search + window.location.hash) {
+    window.history.replaceState(window.history.state, '', href);
+  }
+}
+
+function contextsForPartner(contexts: ProductContext[], partner: string) {
+  if (!partner) return [];
+  const target = partner.toLowerCase();
+  return contexts.filter((context) => [context.partner, context.product].some((name) => {
+    const value = name?.toLowerCase();
+    return value && (value.includes(target) || target.includes(value));
+  }));
+}
+
+function resolvePlanEntry(link: PlanLink, strategies: EmailStrategy[], contexts: ProductContext[], rows: WorkspaceBriefing[]) {
+  const matches = (name: string | undefined, slug: string) => slugify(name ?? '') === slugify(slug);
+  const linkedEmail = strategies.find((item) => item.id === link.email);
+  const hasTarget = Boolean(link.partner || link.product || link.ruler || link.email);
+  const front: NonNullable<PlanLink['front']> | '' = link.front ?? (linkedEmail ? strategyFront(linkedEmail) : hasTarget ? 'acquisition' : '');
+  const frontStrategies = strategies.filter((item) => strategyFront(item) === front);
+  const partners = [...new Set([
+    ...frontStrategies.map((item) => item.partner),
+    ...(front === 'monetization' ? rows.filter(isVdvEmail).map((row) => row.__meta.partner) : []),
+  ])].sort(naturalLabelSort);
+  const partner = link.partner ? partners.find((name) => matches(name, link.partner!))
+    : linkedEmail?.partner ?? (link.product ? partners.find((name) =>
+      contextsForPartner(contexts, name).some((context) => matches(context.product, link.product!))) : undefined);
+  const activePartner = partner ?? partners[0] ?? '';
+  const partnerStrategies = frontStrategies.filter((item) => item.partner === activePartner);
+  const context = link.product ? contextsForPartner(contexts, activePartner).find((item) => matches(item.product, link.product!)) : undefined;
+  const ruler = link.ruler ? partnerStrategies.find((item) => matches(item.segment, link.ruler!))?.segment : undefined;
+  const email = partnerStrategies.find((item) => item.id === link.email && (!ruler || item.segment === ruler));
+  const missing = [
+    link.partner && !partner ? 'parceiro' : '',
+    link.product && !context ? 'ficha' : '',
+    link.ruler && !ruler ? 'régua' : '',
+    link.email && !email ? 'e-mail' : '',
+  ].filter(Boolean);
+  const linkWarning = missing.length ? `Não foi possível localizar pelo link: ${missing.join(', ')}.` : '';
+  return { front, partner, context, ruler, email, hasTarget, linkWarning };
+}
+
+export const StrategyWorkspace = ({ initialLink, rulers, vdvData, vdvSample, onVdvSample, today, onDate, initialRow, strategies, contexts, guardrails, rows, syncState, onRefresh, onSaved, onSavedContext, onSavedGuardrail }: { initialLink?: PlanLink; rulers:RulerStrategy[]; vdvData:VdvData; vdvSample:VdvSample; onVdvSample:(sample:VdvSample)=>void; today:string; onDate:(date:string)=>void; initialRow?:WorkspaceBriefing; strategies: EmailStrategy[]; contexts: ProductContext[]; guardrails: ProductGuardrail[]; rows: WorkspaceBriefing[]; syncState: string; onRefresh: () => void; onSaved: (strategy: EmailStrategy) => void; onSavedContext: (context: ProductContext) => void; onSavedGuardrail: (guardrail: ProductGuardrail) => void }) => {
+  const [entry] = useState(() => resolvePlanEntry(initialLink ?? { mode: 'strategy' }, strategies, contexts, rows));
+  const [front, setFront] = useState(entry.front);
+  const [rulerFilter, setRulerFilter] = useState(entry.ruler ?? '');
+  const [copyStatus, setCopyStatus] = useState('');
   const frontStrategies=useMemo(()=>strategies.filter(item=>strategyFront(item)===front),[strategies,front]);
   const partners=useMemo(()=>[...new Set([...frontStrategies.map(item=>item.partner),...(front==='monetization'?rows.filter(isVdvEmail).map(row=>row.__meta.partner):[])])].sort(naturalLabelSort),[frontStrategies,front,rows]);
-  const [selectedId, setSelectedId] = useState(strategies.find(s=>s.campaignGroupId===initialRow?.__meta.campaignGroupId)?.id??'');
-  const [selectedProduct, setSelectedProduct] = useState(initialRow?.__meta.partner??'');
+  const [selectedId, setSelectedId] = useState(entry.email?.id ?? (entry.hasTarget ? '' : strategies.find(s=>s.campaignGroupId===initialRow?.__meta.campaignGroupId)?.id ?? ''));
+  const [selectedProduct, setSelectedProduct] = useState(entry.partner ?? (entry.hasTarget ? '' : initialRow?.__meta.partner ?? ''));
   const [query, setQuery] = useState('');
   const [weekFilter, setWeekFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [onlyPending, setOnlyPending] = useState(false);
-  const [viewMode, setViewMode] = useState<'overview' | 'detail'>('detail');
+  const [viewMode, setViewMode] = useState<'overview' | 'detail'>(entry.hasTarget && !entry.email ? 'overview' : 'detail');
   const [detailTab, setDetailTab] = useState<'plan' | 'comparison' | 'rules'>('plan');
   const [density, setDensity] = useState<'compact' | 'cozy'>(() => { try { return localStorage.getItem('gaas-plano-density-v1') === 'cozy' ? 'cozy' : 'compact'; } catch { return 'compact'; } });
   useEffect(() => { try { localStorage.setItem('gaas-plano-density-v1', density); } catch { /* ignore */ } }, [density]);
@@ -1973,12 +2043,8 @@ export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, tod
   const activeProduct = selectedProduct && partners.includes(selectedProduct) ? selectedProduct : partners[0] || '';
   const productStrategies = useMemo(() => activeProduct ? frontStrategies.filter((item) => item.partner === activeProduct) : [], [frontStrategies, activeProduct]);
   // Um parceiro pode ter mais de uma ficha (um produto por tier, como Classic e Platinum do Super Nosso).
-  const partnerContexts = useMemo(() => {
-    if (!activeProduct) return [];
-    const target = activeProduct.toLowerCase();
-    return contexts.filter((context) => [context.partner, context.product].filter(Boolean).some((name) => { const value = (name as string).toLowerCase(); return value === target || value.includes(target) || target.includes(value); }));
-  }, [contexts, activeProduct]);
-  const [chosenContextId, setChosenContextId] = useState('');
+  const partnerContexts = useMemo(() => contextsForPartner(contexts, activeProduct), [contexts, activeProduct]);
+  const [chosenContextId, setChosenContextId] = useState(entry.context?.id ?? '');
   const campaignMode=activeProduct==='Afinz Visa'&&front==='monetization';
   const weeks=useMemo(()=>[...new Set(productStrategies.map(item=>strategyScope(item,rows).label))].sort(naturalLabelSort),[productStrategies,rows]);
   const briefingByGroup = useMemo(() => { const map = new Map<string, WorkspaceBriefing>(); rows.forEach((row) => { if (row.__meta.status === 'archived' || map.has(row.__meta.campaignGroupId)) return; map.set(row.__meta.campaignGroupId, row); }); return map; }, [rows]);
@@ -1995,23 +2061,51 @@ export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, tod
     const readiness = strategyReadiness(item);
     const haystack = [item.weekKey, item.sequence, item.subject, item.roleInRuler, item.emailObjective, item.keyMessage, item.valueProposition, item.primaryBenefit].join(' ').toLocaleLowerCase('pt-BR');
     return (!query.trim() || haystack.includes(query.trim().toLocaleLowerCase('pt-BR')))
+      && (!rulerFilter || item.segment === rulerFilter)
       && (!weekFilter || strategyScope(item,rows).label === weekFilter)
       && (!statusFilter || readiness.label === statusFilter)
       && (!onlyPending || readiness.tone !== 'success' || countConfiguredStrategyFields(item) < STRATEGY_FIELD_COUNT);
-  }), [productStrategies, query, weekFilter, statusFilter, onlyPending, rows]);
+  }), [productStrategies, query, rulerFilter, weekFilter, statusFilter, onlyPending, rows]);
   const selected = filtered.find((item) => item.id === selectedId) ?? filtered[0] ?? null;
   // Trocar de parceiro ou de e-mail volta a seguir a ficha da régua.
-  useEffect(() => { setChosenContextId(''); }, [selected?.id, activeProduct]);
+  const selectionKey = JSON.stringify([activeProduct, selected?.id]);
+  const previousSelectionKey = useRef(selectionKey);
+  const effectiveChosenContextId = previousSelectionKey.current === selectionKey ? chosenContextId : '';
+  useEffect(() => {
+    if (previousSelectionKey.current === selectionKey) return;
+    previousSelectionKey.current = selectionKey;
+    setChosenContextId('');
+  }, [selectionKey]);
   // Ficha exibida: a escolhida no seletor; senão a do produto da régua do e-mail selecionado; senão a primeira.
-  const productContext = useMemo(() => partnerContexts.find((context) => context.id === chosenContextId)
+  const productContext = useMemo(() => partnerContexts.find((context) => context.id === effectiveChosenContextId)
     ?? partnerContexts.find((context) => selected?.rulerProduct && context.product === selected.rulerProduct)
-    ?? partnerContexts[0] ?? null, [partnerContexts, chosenContextId, selected]);
+    ?? partnerContexts[0] ?? null, [partnerContexts, effectiveChosenContextId, selected]);
+  const linkRuler = rulerFilter || (viewMode === 'detail' ? selected?.segment : undefined);
+  const linkEmail = viewMode === 'detail' ? selected?.id : undefined;
+  const linkProduct = productContext?.product;
+  const currentLink = useMemo<PlanLink>(() => ({
+    mode: 'strategy', front: front || undefined, partner: activeProduct,
+    product: linkProduct, ruler: linkRuler, email: linkEmail,
+  }), [front, activeProduct, linkProduct, linkRuler, linkEmail]);
+  useEffect(() => {
+    if (!initialLink) return;
+    replaceFactoryUrl(currentLink);
+    setCopyStatus('');
+  }, [initialLink, currentLink]);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(factoryHref(currentLink), window.location.origin).href);
+      setCopyStatus('Link copiado');
+    } catch {
+      setCopyStatus('Não foi possível copiar o link');
+    }
+  };
   const productRecapGuardrails = useMemo(() => productContext ? guardrails.filter((item) => item.productContextId === productContext.id) : [], [guardrails, productContext]);
   const [draft, setDraft] = useState<EmailStrategy | null>(selected);
   useEffect(() => { setDraft(selected); setEditingField(null); setEditAll(false); setDirty(false); }, [selected?.id, selected?.version]);
   const update = (field: keyof EmailStrategy, value: string | string[]) => { setDirty(true); setDraft((current) => current ? { ...current, [field]: value } : current); };
-  const activeFilters = Number(Boolean(query.trim())) + Number(Boolean(weekFilter)) + Number(Boolean(statusFilter)) + Number(onlyPending);
-  const clearFilters = () => { setQuery(''); setWeekFilter(''); setStatusFilter(''); setOnlyPending(false); };
+  const activeFilters = Number(Boolean(query.trim())) + Number(Boolean(rulerFilter)) + Number(Boolean(weekFilter)) + Number(Boolean(statusFilter)) + Number(onlyPending);
+  const clearFilters = () => { setQuery(''); setRulerFilter(''); setWeekFilter(''); setStatusFilter(''); setOnlyPending(false); };
   const pendingCount = productStrategies.filter((item) => strategyReadiness(item).tone !== 'success' || countConfiguredStrategyFields(item) < STRATEGY_FIELD_COUNT).length;
   const blockedCount = productStrategies.filter((item) => strategyReadiness(item).tone === 'danger').length;
   const completeCount = productStrategies.filter((item) => countConfiguredStrategyFields(item) === STRATEGY_FIELD_COUNT).length;
@@ -2029,16 +2123,19 @@ export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, tod
   const scrollBox = 'max-h-[calc(var(--screen-h,900px)_-_240px)] min-h-[260px] overflow-auto';
 
   return <main className="mt-3 space-y-2">
+    {entry.linkWarning && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{entry.linkWarning}</p>}
     <section aria-label="Frente do plano" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"><span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Frente</span>{([['acquisition','Aquisição'],['lifecycle','Ciclo de Vida'],['monetization','Rentabilização']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={front===id} onClick={()=>{if(dirty&&!window.confirm('Descartar alterações não salvas do plano?'))return;setFront(id);setSelectedProduct(id==='monetization'?'Afinz Visa':'');setSelectedId('');clearFilters();}} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${front===id?'bg-[#07595b] text-white':'bg-slate-50 text-slate-500 hover:bg-cyan-50'}`}>{label}</button>)}</section>
     {!front?<section className="rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Selecione uma frente para abrir seus produtos e planos de comunicação.</section>:<>
     <section className="rounded-xl border border-slate-200 bg-white px-3 py-2.5" aria-label="Controles do plano de comunicação">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold text-slate-900">Plano de Comunicação</h2>
-          {partners.length > 0 && <div className="flex gap-0.5 rounded-lg bg-slate-100 p-0.5">{partners.map((partner) => { const items = strategies.filter((item) => item.partner === partner); const active = partner === activeProduct; return <button type="button" key={partner} onClick={() => { setSelectedProduct(partner); setSelectedId(items[0]?.id ?? ''); }} className={`rounded-md px-2.5 py-1 text-xs font-bold outline-none transition focus-visible:ring-2 focus-visible:ring-cyan-500 ${active ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{partner} <span className="font-semibold opacity-60">{items.length}</span></button>; })}</div>}
+          {partners.length > 0 && <div className="flex gap-0.5 rounded-lg bg-slate-100 p-0.5">{partners.map((partner) => { const items = strategies.filter((item) => item.partner === partner); const active = partner === activeProduct; return <button type="button" key={partner} onClick={() => { if (!active) clearFilters(); setSelectedProduct(partner); setSelectedId(items[0]?.id ?? ''); }} className={`rounded-md px-2.5 py-1 text-xs font-bold outline-none transition focus-visible:ring-2 focus-visible:ring-cyan-500 ${active ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{partner} <span className="font-semibold opacity-60">{items.length}</span></button>; })}</div>}
           <span className="hidden text-[11px] text-slate-500 lg:inline">{rulerLabels.join(' + ') || 'sem régua'} · {syncState}</span>
         </div>
         <div className="flex items-center gap-1.5">
+          <button type="button" onClick={() => void copyLink()} className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-cyan-800 hover:border-cyan-300">Copiar link</button>
+          <span role="status" className="text-xs text-slate-600">{copyStatus}</span>
           <button type="button" onClick={() => setDensity((current) => current === 'compact' ? 'cozy' : 'compact')} title={density === 'compact' ? 'Ver em modo confortável' : 'Ver em modo compacto'} className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-bold text-slate-600 outline-none hover:border-cyan-300 hover:text-cyan-800 focus-visible:ring-2 focus-visible:ring-cyan-500">{density === 'compact' ? 'Compacto' : 'Confortável'}</button>
           <details className="group relative"><summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-cyan-900 hover:border-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-400"><Download size={13}/>{exporting ? 'Gerando…' : 'Exportar'}<ChevronDown size={12} className="transition-transform group-open:rotate-180"/></summary><div className="absolute right-0 top-9 z-30 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"><div className="border-b border-slate-100 px-4 py-3"><b className="text-xs text-slate-900">Baixar plano editorial V2</b><p className="mt-1 text-[11px] leading-4 text-slate-500">Visão macro do produto e plano dos e-mails em abas amigáveis. IDs e rastreabilidade ficam em uma aba técnica oculta.</p></div><button type="button" disabled={Boolean(exporting) || !activeProduct} onClick={(event) => void runExport('product', event.currentTarget.closest('details'))} className="block w-full px-4 py-3 text-left hover:bg-cyan-50 disabled:opacity-40"><b className="block text-xs text-slate-800">Produto: {activeProduct || 'nenhum'}</b><span className="mt-0.5 block text-[11px] text-slate-500">2 abas visíveis · {productStrategies.length} e-mails</span></button><button type="button" disabled={Boolean(exporting) || !strategies.length} onClick={(event) => void runExport('all', event.currentTarget.closest('details'))} className="block w-full border-t border-slate-100 px-4 py-3 text-left hover:bg-cyan-50 disabled:opacity-40"><b className="block text-xs text-slate-800">Todas as frentes</b><span className="mt-0.5 block text-[11px] text-slate-500">{new Set(strategies.map(s=>s.partner)).size} produtos · {strategies.length} e-mails</span></button><p className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-[10px] leading-4 text-slate-500">A atualização em massa permanece exclusiva para LLM/API; não há importação manual de XLSX.</p></div></details>
           <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"><button type="button" onClick={() => setViewMode('detail')} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold ${viewMode === 'detail' ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-500'}`}><LayoutPanelLeft size={13}/>Editar</button><button type="button" onClick={() => setViewMode('overview')} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold ${viewMode === 'overview' ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-500'}`}><TableProperties size={13}/>Visão geral</button></div>
@@ -2047,6 +2144,13 @@ export const StrategyWorkspace = ({ rulers, vdvData, vdvSample, onVdvSample, tod
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <label className="flex h-8 min-w-[170px] flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 focus-within:border-cyan-400 focus-within:bg-white sm:max-w-xs"><Search size={14} className="text-slate-400"/><span className="sr-only">Buscar no plano</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar e-mail, objetivo ou benefício…" className="min-w-0 flex-1 bg-transparent text-xs outline-none"/></label>
+        <label className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs text-slate-600">
+          Régua
+          <select aria-label="Régua" value={rulerFilter} onChange={(event) => { setRulerFilter(event.target.value); setWeekFilter(''); }} className="bg-white">
+            <option value="">Todas</option>
+            {[...new Set(productStrategies.map((item) => item.segment))].sort(naturalLabelSort).map((segment) => <option key={segment} value={segment}>{segmentDisplayLabel(segment)}</option>)}
+          </select>
+        </label>
         <FilterSelect label={campaignMode?"Campanha":"Semana"} value={weekFilter} onChange={setWeekFilter} options={weeks}/>
         <FilterSelect label="Status" value={statusFilter} onChange={setStatusFilter} options={['Bloqueado', 'Enriquecer estratégia', 'Em revisão', 'Pronto para teste', 'Certificado']}/>
         <label className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold ${onlyPending ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-600'}`}><input type="checkbox" checked={onlyPending} onChange={(event) => setOnlyPending(event.target.checked)} className="accent-amber-600"/>Só pendências</label>
