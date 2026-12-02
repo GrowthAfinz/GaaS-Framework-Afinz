@@ -5,14 +5,41 @@ import { Info } from 'lucide-react';
 import { B2CDataRow } from '../../types/b2c';
 import { useAppStore } from '../../store/useAppStore';
 import { useBU } from '../../contexts/BUContext';
+import { VariationBadge } from '../ui/VariationBadge';
+import { Variation, VariationPolarity, computeVariation } from '../../utils/monthComparison';
 
 interface KPIOverviewProps {
     activities: Activity[];
     previousActivities?: Activity[];
     b2cData?: B2CDataRow[];
+    previousB2CData?: B2CDataRow[];
+    /** Texto do tooltip da variação, ex.: "vs out/26 · até dia 27". */
+    comparisonLabel?: string;
 }
 
-export const KPIOverview: React.FC<KPIOverviewProps> = ({ activities, previousActivities = [], b2cData = [] }) => {
+const emptyMetrics = () => ({
+    baseEnviada: 0, baseEntregue: 0, taxaEntrega: 0, aberturas: 0, taxaAbertura: 0, cliques: 0,
+    taxaClique: 0, propostas: 0, taxaPropostas: 0, aprovados: 0, taxaAprovacao: 0, emissoes: 0,
+    taxaEmissao: 0, convBase: 0, cac: 0, custoTotal: 0,
+});
+
+type MetricKey = keyof ReturnType<typeof emptyMetrics>;
+
+// CAC menor é melhor; custo e volume enviado não são bons nem ruins por si.
+const POLARITY: Partial<Record<MetricKey, VariationPolarity>> = {
+    cac: 'lower-better',
+    custoTotal: 'neutral',
+    baseEnviada: 'neutral',
+    baseEntregue: 'neutral',
+};
+
+export const KPIOverview: React.FC<KPIOverviewProps> = ({
+    activities,
+    previousActivities = [],
+    b2cData = [],
+    previousB2CData = [],
+    comparisonLabel = 'vs período anterior',
+}) => {
     const { viewSettings } = useAppStore();
     const rentab = viewSettings.frente === 'rentabilizacao';
     const { selectedBUs } = useBU();
@@ -78,33 +105,27 @@ export const KPIOverview: React.FC<KPIOverviewProps> = ({ activities, previousAc
     };
 
     const currentMetrics = useMemo(() => calculateMetrics(activities, b2cData), [activities, b2cData, perspective, viewSettings.filtrosGlobais, isOnlySeguros]);
-    const previousMetrics = useMemo(() => calculateMetrics(previousActivities, []), [previousActivities, perspective, viewSettings.filtrosGlobais, isOnlySeguros]);
+    const previousMetrics = useMemo(() => calculateMetrics(previousActivities, previousB2CData), [previousActivities, previousB2CData, perspective, viewSettings.filtrosGlobais, isOnlySeguros]);
 
-    const getVariation = (current: number, previous: number) => {
-        if (previous === 0) return 0;
-        return ((current - previous) / previous) * 100;
+    const hasComparison = previousActivities.length > 0 || previousB2CData.length > 0;
+    const previousSample = previousB2CData.length > 0 ? Number.POSITIVE_INFINITY : previousActivities.length;
+    const variations = Object.fromEntries(
+        (Object.keys(emptyMetrics()) as MetricKey[]).map((key) => [
+            key,
+            hasComparison
+                ? computeVariation(currentMetrics[key], previousMetrics[key], POLARITY[key] ?? 'higher-better', previousSample)
+                : null,
+        ]),
+    ) as Record<MetricKey, Variation | null>;
+
+    const formatPrevious = (key: MetricKey, value: number) => {
+        if (key === 'cac' || key === 'custoTotal') return `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (key.startsWith('taxa') || key === 'convBase') return `${value.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}%`;
+        return value.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
     };
+    const variationTitle = (key: MetricKey) => `${comparisonLabel}: ${formatPrevious(key, previousMetrics[key])}`;
 
-    const variations = {
-        baseEnviada: getVariation(currentMetrics.baseEnviada, previousMetrics.baseEnviada),
-        baseEntregue: getVariation(currentMetrics.baseEntregue, previousMetrics.baseEntregue),
-        taxaEntrega: getVariation(currentMetrics.taxaEntrega, previousMetrics.taxaEntrega),
-        aberturas: getVariation(currentMetrics.aberturas, previousMetrics.aberturas),
-        taxaAbertura: getVariation(currentMetrics.taxaAbertura, previousMetrics.taxaAbertura),
-        cliques: getVariation(currentMetrics.cliques, previousMetrics.cliques),
-        taxaClique: getVariation(currentMetrics.taxaClique, previousMetrics.taxaClique),
-        propostas: getVariation(currentMetrics.propostas, previousMetrics.propostas),
-        taxaPropostas: getVariation(currentMetrics.taxaPropostas, previousMetrics.taxaPropostas),
-        aprovados: getVariation(currentMetrics.aprovados, previousMetrics.aprovados),
-        taxaAprovacao: getVariation(currentMetrics.taxaAprovacao, previousMetrics.taxaAprovacao),
-        emissoes: getVariation(currentMetrics.emissoes, previousMetrics.emissoes),
-        taxaEmissao: getVariation(currentMetrics.taxaEmissao, previousMetrics.taxaEmissao),
-        convBase: getVariation(currentMetrics.convBase, previousMetrics.convBase),
-        cac: getVariation(currentMetrics.cac, previousMetrics.cac),
-        custoTotal: getVariation(currentMetrics.custoTotal, previousMetrics.custoTotal)
-    };
-
-    const KPICard = ({ label, value, variation, prefix = '', suffix = '', isCurrency = false, highlight = false, decimals = 1 }: any) => (
+    const KPICard = ({ label, value, variation, variationKey, prefix = '', suffix = '', isCurrency = false, highlight = false, decimals = 1 }: any) => (
         <div className={`
             relative rounded-lg p-2 flex flex-col justify-between min-h-[55px] transition-all group
             ${highlight
@@ -117,11 +138,7 @@ export const KPIOverview: React.FC<KPIOverviewProps> = ({ activities, previousAc
                     {label}
                     <Info size={12} className="cursor-help text-slate-400 hover:text-cyan-600 transition-colors" strokeWidth={2.5} />
                 </div>
-                {variation !== undefined && variation !== 0 && (
-                    <span className={`text-[9px] font-bold ${variation > 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                        {variation > 0 ? '\u25B2' : '\u25BC'} {Math.abs(variation).toFixed(1)}%
-                    </span>
-                )}
+                <VariationBadge variation={variation ?? null} title={variationKey ? variationTitle(variationKey) : undefined} />
             </div>
 
             <div className="flex flex-col">
@@ -149,42 +166,42 @@ export const KPIOverview: React.FC<KPIOverviewProps> = ({ activities, previousAc
     if (rentab) {
         return (
             <div className="grid grid-cols-4 gap-2 mb-2">
-                <KPICard label="Base Enviada" value={currentMetrics.baseEnviada} variation={variations.baseEnviada} decimals={0} />
-                <KPICard label="Base Entregue" value={currentMetrics.baseEntregue} variation={variations.baseEntregue} decimals={0} />
-                <KPICard label="% Entrega" value={currentMetrics.taxaEntrega} suffix="%" variation={variations.taxaEntrega} />
-                <KPICard label="Aberturas" value={currentMetrics.aberturas} variation={variations.aberturas} decimals={0} />
-                <KPICard label="% Abertura" value={currentMetrics.taxaAbertura} suffix="%" variation={variations.taxaAbertura} />
-                <KPICard label="Cliques" value={currentMetrics.cliques} variation={variations.cliques} decimals={0} highlight />
-                <KPICard label="% Clique" value={currentMetrics.taxaClique} suffix="%" variation={variations.taxaClique} highlight />
-                <KPICard label="Custo Total" value={currentMetrics.custoTotal} prefix="R$ " isCurrency variation={variations.custoTotal} />
+                <KPICard label="Base Enviada" value={currentMetrics.baseEnviada} variation={variations.baseEnviada} variationKey="baseEnviada" decimals={0} />
+                <KPICard label="Base Entregue" value={currentMetrics.baseEntregue} variation={variations.baseEntregue} variationKey="baseEntregue" decimals={0} />
+                <KPICard label="% Entrega" value={currentMetrics.taxaEntrega} suffix="%" variation={variations.taxaEntrega} variationKey="taxaEntrega" />
+                <KPICard label="Aberturas" value={currentMetrics.aberturas} variation={variations.aberturas} variationKey="aberturas" decimals={0} />
+                <KPICard label="% Abertura" value={currentMetrics.taxaAbertura} suffix="%" variation={variations.taxaAbertura} variationKey="taxaAbertura" />
+                <KPICard label="Cliques" value={currentMetrics.cliques} variation={variations.cliques} variationKey="cliques" decimals={0} highlight />
+                <KPICard label="% Clique" value={currentMetrics.taxaClique} suffix="%" variation={variations.taxaClique} variationKey="taxaClique" highlight />
+                <KPICard label="Custo Total" value={currentMetrics.custoTotal} prefix="R$ " isCurrency variation={variations.custoTotal} variationKey="custoTotal" />
             </div>
         );
     }
 
     return (
         <div className="grid grid-cols-6 gap-2 mb-2">
-            <KPICard label="Base Enviada" value={currentMetrics.baseEnviada} variation={variations.baseEnviada} decimals={0} />
-            <KPICard label="Base Entregue" value={currentMetrics.baseEntregue} variation={variations.baseEntregue} decimals={0} />
-            <KPICard label="% Entrega" value={currentMetrics.taxaEntrega} suffix="%" variation={variations.taxaEntrega} />
-            <KPICard label="Propostas" value={currentMetrics.propostas} variation={variations.propostas} decimals={0} />
-            <KPICard label="% Propostas" value={currentMetrics.taxaPropostas} suffix="%" variation={variations.taxaPropostas} />
-            <KPICard label="Aprovados" value={currentMetrics.aprovados} variation={variations.aprovados} decimals={0} />
+            <KPICard label="Base Enviada" value={currentMetrics.baseEnviada} variation={variations.baseEnviada} variationKey="baseEnviada" decimals={0} />
+            <KPICard label="Base Entregue" value={currentMetrics.baseEntregue} variation={variations.baseEntregue} variationKey="baseEntregue" decimals={0} />
+            <KPICard label="% Entrega" value={currentMetrics.taxaEntrega} suffix="%" variation={variations.taxaEntrega} variationKey="taxaEntrega" />
+            <KPICard label="Propostas" value={currentMetrics.propostas} variation={variations.propostas} variationKey="propostas" decimals={0} />
+            <KPICard label="% Propostas" value={currentMetrics.taxaPropostas} suffix="%" variation={variations.taxaPropostas} variationKey="taxaPropostas" />
+            <KPICard label="Aprovados" value={currentMetrics.aprovados} variation={variations.aprovados} variationKey="aprovados" decimals={0} />
 
-            <KPICard label="% Aprovados" value={currentMetrics.taxaAprovacao} suffix="%" variation={variations.taxaAprovacao} />
-            <KPICard label="Emissoes" value={currentMetrics.emissoes} variation={variations.emissoes} decimals={0} />
-            <KPICard label="% Finalizacao" value={currentMetrics.taxaEmissao} suffix="%" variation={variations.taxaEmissao} />
+            <KPICard label="% Aprovados" value={currentMetrics.taxaAprovacao} suffix="%" variation={variations.taxaAprovacao} variationKey="taxaAprovacao" />
+            <KPICard label="Emissoes" value={currentMetrics.emissoes} variation={variations.emissoes} variationKey="emissoes" decimals={0} />
+            <KPICard label="% Finalizacao" value={currentMetrics.taxaEmissao} suffix="%" variation={variations.taxaEmissao} variationKey="taxaEmissao" />
 
             <KPICard
                 label="% Conv. Base"
                 value={currentMetrics.convBase}
                 suffix="%"
-                variation={variations.convBase}
+                variation={variations.convBase} variationKey="convBase"
                 highlight={true}
                 decimals={3}
             />
 
-            <KPICard label="CAC" value={currentMetrics.cac} prefix="R$ " isCurrency variation={variations.cac} />
-            <KPICard label="Custo Total" value={currentMetrics.custoTotal} prefix="R$ " isCurrency variation={variations.custoTotal} />
+            <KPICard label="CAC" value={currentMetrics.cac} prefix="R$ " isCurrency variation={variations.cac} variationKey="cac" />
+            <KPICard label="Custo Total" value={currentMetrics.custoTotal} prefix="R$ " isCurrency variation={variations.custoTotal} variationKey="custoTotal" />
         </div>
     );
 };

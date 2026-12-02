@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     Bar,
-    BarChart,
     CartesianGrid,
+    ComposedChart,
     Legend,
     Line,
     LineChart,
@@ -26,6 +26,9 @@ import { ChartTooltip } from '../ui/ChartTooltip';
 import { resolveGoalForMonth } from '../../utils/goalCarryForward';
 import { InheritedGoalNotice } from './InheritedGoalNotice';
 import { LoopAttention } from '../growth-learning/attention/LoopAttention';
+import { VariationBadge } from '../ui/VariationBadge';
+import { MonthComparisonWindow, computeVariation } from '../../utils/monthComparison';
+import type { PlannerComparisonMode } from './DashboardLayout';
 import {
     ACQUISITION_BUS,
     AcquisitionBU,
@@ -39,6 +42,9 @@ interface LaunchPlannerKPIsProps {
     activities: Activity[];
     goals: Goal[];
     currentMonth: string;
+    comparisonMode: PlannerComparisonMode;
+    onComparisonModeChange: (mode: PlannerComparisonMode) => void;
+    comparisonWindow: MonthComparisonWindow;
 }
 
 interface ChartHeadingProps {
@@ -137,6 +143,9 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
     activities,
     goals,
     currentMonth,
+    comparisonMode,
+    onComparisonModeChange: setComparisonMode,
+    comparisonWindow,
 }) => {
     const rentab = useAppStore((state) => state.viewSettings.frente === 'rentabilizacao');
     const b2cData = useAppStore((state) => state.b2cData);
@@ -148,7 +157,6 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
     const { dailyAnalysis, yearMonthlyAnalysis } = useB2CAnalysis();
     const { selectedBUs } = useBU();
 
-    const [comparisonMode, setComparisonMode] = useState<'goal' | 'previous'>('goal');
     const [chartMode, setChartMode] = useState<ChartMode>('daily');
     const [multiBUMode, setMultiBUMode] = useState<MultiBUMode>('comparison');
     const [showSerasa, setShowSerasa] = useState(false);
@@ -483,11 +491,13 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
     const historical = useMemo(() => {
         const daily = new Map<string, ActivityAggregate>();
         const monthly = new Map<string, ActivityAggregate>();
+        const dispatchCount = new Map<string, number>();
         allStoreActivities.forEach((activity) => {
             if (!activity.dataDisparo || Number.isNaN(activity.dataDisparo.getTime()) ||
                 !chartBUs.includes(activity.bu as AcquisitionBU) ||
                 !matchesGlobalFilters(activity, globalFilters)) return;
             const date = format(activity.dataDisparo, 'yyyy-MM-dd');
+            dispatchCount.set(date, (dispatchCount.get(date) ?? 0) + 1);
             for (const [map, key] of [[daily, date], [monthly, date.slice(0, 7)]] as const) {
                 const value = map.get(key) ?? { ...EMPTY_AGGREGATE };
                 addAggregate(value, metricValue(activity));
@@ -502,7 +512,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
             const key = format(date, 'yyyy-MM-dd');
             external.set(key, (external.get(key) ?? 0) + (Number(row.emissoes_b2c_total) || 0));
         });
-        return { daily, monthly, external };
+        return { daily, monthly, external, dispatchCount };
     }, [allStoreActivities, b2cData, chartBUs, globalFilters]);
 
     const previousMonth = format(subMonths(new Date(`${currentMonth}-01T12:00:00`), 1), 'yyyy-MM');
@@ -534,8 +544,45 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
         return { ...row, previous_cac: sameDayExists && value && value.cartoes > 0 && value.custo > 0
             ? value.custo / value.cartoes : null };
     }), [historical, isMonthly, timeChartData]);
-    const previousCards = pacingData.lastObservedIndex >= 0
-        ? comparisonPacing[pacingData.lastObservedIndex]?.previous_cards ?? null : null;
+    // Mês anterior "fantasma" nas barras diárias: mesmo dia, mesmo recorte de filtros.
+    const showGhost = showPrevious && !isMonthly;
+    const ghostChartData = useMemo(() => {
+        if (!showGhost) return timeChartData;
+        return timeChartData.map((row) => {
+            const date = new Date(`${String(row.data).slice(0, 10)}T12:00:00`);
+            const previous = subMonths(date, 1);
+            if (previous.getDate() !== date.getDate()) return { ...row, previous_propostas: null, previous_cartoes: null };
+            const value = historical.daily.get(format(previous, 'yyyy-MM-dd'));
+            return { ...row, previous_propostas: value?.propostas ?? 0, previous_cartoes: value?.cartoes ?? 0 };
+        });
+    }, [historical, showGhost, timeChartData]);
+    const comparisonTotals = useMemo(() => {
+        const externalCurrent = singleBU === 'B2C' && !hasGranularGlobalFilters &&
+            dailyAnalysis.some((row) => row.data.startsWith(currentMonth) && row.emissoes_b2c_total > 0);
+        const windowEndKey = format(comparisonWindow.previousEnd, 'yyyy-MM-dd');
+        let untilCutoff = 0;
+        let monthClose = 0;
+        let dispatches = 0;
+        let hasData = false;
+        const days = new Date(Number(previousMonth.slice(0, 4)), Number(previousMonth.slice(5, 7)), 0).getDate();
+        for (let day = 1; day <= days; day += 1) {
+            const key = `${previousMonth}-${String(day).padStart(2, '0')}`;
+            const cards = externalCurrent ? historical.external.get(key) ?? 0 : historical.daily.get(key)?.cartoes ?? 0;
+            const sent = historical.dispatchCount.get(key) ?? 0;
+            hasData = hasData || cards > 0 || sent > 0 || historical.external.has(key);
+            monthClose += cards;
+            if (key <= windowEndKey) {
+                untilCutoff += cards;
+                dispatches += sent;
+            }
+        }
+        return {
+            untilCutoff: hasData ? untilCutoff : null,
+            monthClose: hasData ? monthClose : null,
+            sample: externalCurrent ? Number.POSITIVE_INFINITY : dispatches,
+        };
+    }, [comparisonWindow.previousEnd, currentMonth, dailyAnalysis, hasGranularGlobalFilters, historical, previousMonth, singleBU]);
+    const previousCards = comparisonTotals.untilCutoff;
 
     const singleSummary = useMemo(() => {
         const included = singleBU ? [singleBU] : chartBUs;
@@ -547,6 +594,19 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
             progress: goalCards > 0 ? (totalCards / goalCards) * 100 : 0,
         };
     }, [chartBUs, pacingData.goalsByBU, pacingData.totalsByBU, singleBU]);
+
+    const comparisonVariation = previousCards === null
+        ? null
+        : computeVariation(singleSummary.totalCards, previousCards, 'higher-better', comparisonTotals.sample);
+    const closingNote = (() => {
+        const close = comparisonTotals.monthClose;
+        if (close === null || close <= 0 || comparisonWindow.isClosed) return null;
+        const gap = close - singleSummary.totalCards;
+        const closeText = `${previousLabel} fechou com ${close.toLocaleString('pt-BR')}`;
+        return gap > 0
+            ? `${closeText} · faltam ${gap.toLocaleString('pt-BR')} pra empatar`
+            : `${closeText} · já passou o fechamento`;
+    })();
 
     const selectedActivities = useMemo(() => {
         if (!selectedDate) return [];
@@ -656,6 +716,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
             formatTotal={(total) => total.toLocaleString('pt-BR')}
             isRate={(entry) => {
                 const name = String(entry?.name ?? '');
+                if (showGhost && name.endsWith(previousLabel)) return true;
                 return name.includes('CAC') || name.includes('%') || name.includes('Conversão') || name.includes('Atingimento');
             }}
         />
@@ -836,7 +897,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
             {showPrevious && (
                 <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500" role="status">
                     <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t-2" style={{ borderColor: profile?.color ?? '#0EA5E9' }} />Período selecionado</span>
-                    <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-emerald-500" />{`Acumulado: ${previousLabel} · mesmo dia do mês${isMonthly ? ' | CAC: mês anterior a cada ponto' : ''}`}</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-emerald-500" />{`${previousLabel} · mesmos filtros · ${comparisonWindow.cutoffLabel}${isMonthly ? ' | CAC: mês anterior a cada ponto' : ''}`}</span>
                     {!comparisonPacing.some((row) => row.previous_cards !== null) && <span>Sem histórico de cartões no mês anterior para este recorte.</span>}
                     {!comparisonCAC.some((row) => row.previous_cac !== null) && <span>Sem CAC comparável no mês anterior.</span>}
                 </div>
@@ -873,7 +934,17 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                                         <span className="text-xs text-slate-400">
                                             {showPrevious ? (previousCards === null ? 'Sem histórico comparável' : `/ ${previousCards.toLocaleString('pt-BR')} em ${previousLabel}`) : `/ ${singleSummary.goalCards.toLocaleString('pt-BR')}`}
                                         </span>
+                                        {showPrevious && previousCards !== null && (
+                                            <VariationBadge
+                                                variation={comparisonVariation}
+                                                suffix={comparisonWindow.cutoffLabel}
+                                                title={`Mesmo recorte de filtros. ${previousLabel}: ${previousCards.toLocaleString('pt-BR')} cartões ${comparisonWindow.isClosed ? 'no mês inteiro' : comparisonWindow.cutoffLabel}`}
+                                            />
+                                        )}
                                     </div>
+                                )}
+                                {showPrevious && closingNote && (
+                                    <p className="mt-0.5 text-[10px] text-slate-400">{closingNote}</p>
                                 )}
                             </div>
                             {(profile || isConsolidated) && !showPrevious && (
@@ -1049,7 +1120,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                         <div className="min-h-0 flex-1">
                             <ResponsiveContainer width="100%" height="100%">
                                 {profile || isConsolidated ? (
-                                    <BarChart data={timeChartData} onClick={handleChartClick} barCategoryGap="30%" maxBarSize={18}>
+                                    <ComposedChart data={ghostChartData} onClick={handleChartClick} barCategoryGap="30%" maxBarSize={18}>
                                         <CartesianGrid stroke="#e8edf3" vertical={false} />
                                         <XAxis dataKey="displayDate" tickLine={false} axisLine={false} tick={{ fontSize: 9, fill: '#94a3b8' }} minTickGap={12} />
                                         <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 9, fill: '#94a3b8' }} width={42} />
@@ -1086,7 +1157,10 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                                                 hide={isSeriesHidden(bu)}
                                             />
                                         ))}
-                                    </BarChart>
+                                        {showGhost && (
+                                            <Line type="linear" dataKey="previous_propostas" name={`Propostas ${previousLabel}`} stroke="#10B981" strokeWidth={1.5} strokeDasharray="4 3" dot={false} connectNulls={false} isAnimationActive={false} />
+                                        )}
+                                    </ComposedChart>
                                 ) : (
                                     <LineChart data={timeChartData} onClick={handleChartClick}>
                                         <CartesianGrid stroke="#e8edf3" vertical={false} />
@@ -1134,7 +1208,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                         <div className="min-h-0 flex-1">
                             <ResponsiveContainer width="100%" height="100%">
                                 {profile || isConsolidated ? (
-                                    <BarChart data={timeChartData} onClick={handleChartClick} barCategoryGap="30%" maxBarSize={18}>
+                                    <ComposedChart data={ghostChartData} onClick={handleChartClick} barCategoryGap="30%" maxBarSize={18}>
                                         <CartesianGrid stroke="#e8edf3" vertical={false} />
                                         <XAxis dataKey="displayDate" tickLine={false} axisLine={false} tick={{ fontSize: 9, fill: '#94a3b8' }} minTickGap={12} />
                                         <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 9, fill: '#94a3b8' }} width={42} />
@@ -1171,7 +1245,10 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                                                 hide={isSeriesHidden(bu)}
                                             />
                                         ))}
-                                    </BarChart>
+                                        {showGhost && (
+                                            <Line type="linear" dataKey="previous_cartoes" name={`Emissões ${previousLabel}`} stroke="#10B981" strokeWidth={1.5} strokeDasharray="4 3" dot={false} connectNulls={false} isAnimationActive={false} />
+                                        )}
+                                    </ComposedChart>
                                 ) : (
                                     <LineChart data={timeChartData} onClick={handleChartClick}>
                                         <CartesianGrid stroke="#e8edf3" vertical={false} />
