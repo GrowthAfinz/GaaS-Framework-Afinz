@@ -33,6 +33,7 @@ import {
     ACQUISITION_BUS,
     AcquisitionBU,
     BU_ANALYTICS_PROFILES,
+    BreakdownDimension,
     canConsolidateBUs,
     getCardsGoal,
     getCacGoal,
@@ -182,7 +183,17 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
     const isConsolidated = isMultiBU && multiBUMode === 'consolidated' && canConsolidate;
     const isMonthly = chartMode === 'monthly';
     const currentGoal = useMemo(() => resolveGoalForMonth(goals, currentMonth), [goals, currentMonth]);
-    const profileFilterField = profile?.breakdown === 'parceiro' ? 'parceiros' : 'segmentos';
+    // Com um único parceiro no filtro, quebrar por parceiro vira uma barra só:
+    // nesse caso o B2B2C abre por segmento, igual ao B2C e ao Plurix.
+    const singleSelectedPartner = globalFilters.parceiros.length === 1 ? globalFilters.parceiros[0] : null;
+    const breakdown: BreakdownDimension | null = profile
+        ? (profile.breakdown === 'parceiro' && singleSelectedPartner ? 'segmento' : profile.breakdown)
+        : null;
+    const breakdownLabel = breakdown ?? 'segmento';
+    const partnerTitleSuffix = profile?.breakdown === 'parceiro' && singleSelectedPartner
+        ? ` · ${singleSelectedPartner.toLocaleUpperCase('pt-BR')}`
+        : '';
+    const profileFilterField = breakdown === 'parceiro' ? 'parceiros' : 'segmentos';
     const profileFilterValues = profile ? globalFilters[profileFilterField] : [];
     const hasGranularGlobalFilters =
         globalFilters.canais.length > 0 ||
@@ -200,7 +211,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
 
     useEffect(() => {
         setSelectedSeries(null);
-    }, [chartMode, singleBU, multiBUMode]);
+    }, [chartMode, singleBU, multiBUMode, breakdown]);
 
     useEffect(() => {
         if (hasGranularGlobalFilters) {
@@ -244,7 +255,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
         if (!profile) return [];
 
         const periodKeys = new Set(periodRows.map((row) => row.periodKey));
-        const excludedField = profile.breakdown === 'parceiro' ? 'parceiros' : 'segmentos';
+        const excludedField = breakdown === 'parceiro' ? 'parceiros' : 'segmentos';
 
         return allStoreActivities.filter((activity) => {
             const date = activity.dataDisparo;
@@ -255,7 +266,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                 matchesGlobalFilters(activity, globalFilters, excludedField)
             );
         });
-    }, [allStoreActivities, chartMode, globalFilters, periodRows, profile]);
+    }, [allStoreActivities, breakdown, chartMode, globalFilters, periodRows, profile]);
 
     const aggregates = useMemo(() => {
         const byPeriod = new Map<string, Record<AcquisitionBU, ActivityAggregate>>();
@@ -277,7 +288,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
             byPeriod.set(periodKey, periodBU);
 
             if (profile) {
-                const dimension = getDimensionValue(activity, profile.breakdown);
+                const dimension = getDimensionValue(activity, breakdown ?? profile.breakdown);
                 const periodDimensions = byPeriodDimension.get(periodKey) ?? {};
                 periodDimensions[dimension] = periodDimensions[dimension] ?? { ...EMPTY_AGGREGATE };
                 addAggregate(periodDimensions[dimension], value);
@@ -287,7 +298,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
 
         dimensionUniverseActivities.forEach((activity) => {
             if (!profile) return;
-            const dimension = getDimensionValue(activity, profile.breakdown);
+            const dimension = getDimensionValue(activity, breakdown ?? profile.breakdown);
             const value = metricValue(activity);
             dimensionTotals.set(
                 dimension,
@@ -296,7 +307,7 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
         });
 
         return { byPeriod, byPeriodDimension, dimensionTotals };
-    }, [chartBUs, chartMode, dimensionUniverseActivities, profile, sourceActivities]);
+    }, [breakdown, chartBUs, chartMode, dimensionUniverseActivities, profile, sourceActivities]);
 
     const dimensionSeries = useMemo(() => {
         if (!profile) return [] as Array<{ name: string; sourceNames: string[]; color: string }>;
@@ -320,14 +331,14 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
 
         if (remaining.length > 0) {
             series.push({
-                name: profile.breakdown === 'parceiro' ? 'Demais parceiros' : 'Demais segmentos',
+                name: breakdown === 'parceiro' ? 'Demais parceiros' : 'Demais segmentos',
                 sourceNames: remaining,
                 color: '#64748B',
             });
         }
 
         return series;
-    }, [aggregates.dimensionTotals, canUseB2CExternalSeries, profile, showOtherB2C]);
+    }, [aggregates.dimensionTotals, breakdown, canUseB2CExternalSeries, profile, showOtherB2C]);
 
     const timeChartData = useMemo(() => periodRows.map((row) => {
         const periodBU = aggregates.byPeriod.get(row.periodKey) ?? {} as Record<AcquisitionBU, ActivityAggregate>;
@@ -1102,14 +1113,14 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                             <ChartHeading
                                 title={
                                     profile
-                                        ? profile.proposalsTitle
+                                        ? `${profile.proposalsTitle}${partnerTitleSuffix}`
                                         : isConsolidated
                                             ? 'EVOLUÇÃO DE PROPOSTAS B2B2C + PLURIX'
                                             : 'EVOLUÇÃO DE RESULTADOS POR BU'
                                 }
                                 helpText={
                                     profile
-                                        ? `Propostas distribuídas por ${profile.breakdownLabel}, limitadas às quatro séries mais relevantes.`
+                                        ? `Propostas distribuídas por ${breakdownLabel}, limitadas às quatro séries mais relevantes.`
                                         : isConsolidated
                                             ? 'Propostas das BUs compatíveis, mantendo cada BU visível na composição.'
                                             : 'Cartões do período por BU em valores absolutos; use o atingimento para comparar ritmos.'
@@ -1190,14 +1201,14 @@ export const LaunchPlannerKPIs: React.FC<LaunchPlannerKPIsProps> = ({
                             <ChartHeading
                                 title={
                                     profile
-                                        ? profile.emissionsTitle
+                                        ? `${profile.emissionsTitle}${partnerTitleSuffix}`
                                         : isConsolidated
                                             ? 'EVOLUÇÃO DE EMISSÕES B2B2C + PLURIX'
                                             : 'CONVERSÃO DO FUNIL POR BU'
                                 }
                                 helpText={
                                     profile
-                                        ? `Cartões emitidos distribuídos por ${profile.breakdownLabel}.`
+                                        ? `Cartões emitidos distribuídos por ${breakdownLabel}.`
                                         : isConsolidated
                                             ? 'Cartões emitidos por BU; o total é a soma apenas das BUs compatíveis.'
                                             : 'Conversão recalculada como cartões divididos pela base entregue, sem média de percentuais.'
