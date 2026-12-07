@@ -68,7 +68,7 @@ function rankGroup(group: Group, offers: Row[], lastAppearance: Map<string, stri
     const brand = row.MARCA.trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (!brands.has(brand)) brands.set(brand, row);
   }
-  const versao = THEME + '_' + date.replaceAll('-', '');
+  const versao = THEME + '_' + date.replace(/-/g, '');
   return [...brands.values()].slice(0, 6).map((row, index) => ({
     versao, grupo: group, celula: 'TODAS', posicao: index + 1, ofertaId: row.ID,
     ativa: 'True', motivo: group === 'GENERICO' ? 'COMPLETAR' : 'GRUPO',
