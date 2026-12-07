@@ -50,7 +50,7 @@
     "test:portfolio-knowledge": "node scripts/build-portfolio-report-contracts.mjs --check && node --test scripts/test-portfolio-knowledge-contracts.mjs",
     "test:security": "node scripts/check-source-secrets.mjs && npx --yes deno@2.9.6 test scripts/test-gaas-security.ts",
     "crm:csv": "node scripts/activities-csv.mjs",
-    "test:crm-csv": "node --test scripts/test-activities-csv.mjs scripts/test-contingency-lote1-migrations.mjs scripts/test-restore-snapshot.mjs"
+    "test:crm-csv": "node --test scripts/test-activities-csv.mjs scripts/test-contingency-lote1-migrations.mjs scripts/test-restore-snapshot.mjs scripts/test-restore-apply.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

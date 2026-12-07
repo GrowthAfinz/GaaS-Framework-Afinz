@@ -168,7 +168,18 @@ hash da linha tipada contra o hash de origem, vínculo de `activities_id` e dest
 `template_id` em `communication_templates`. O cache passou por números do JavaScript; diferença
 de hash em linha com valor numérico é classificada à parte das inexplicadas, que bloqueiam.
 Saídas: `restore-plan.json`, `restore-summary.json`, `restore-templates.json`,
-`restore-mismatch-ids.json`. Aplicar exige um passo próprio, revisado e autorizado.
+`restore-mismatch-ids.json`.
+
+A carga autorizada usa `scripts/crm-import/restore-apply.mjs` em três modos:
+`--mode plan` (só leitura: refaz a simulação e decide cada linha entre restaurar, restaurar
+com template nulo ou segurar, com motivos e interseções), `--mode stage --authorized` (grava só
+no esquema privado `gaas_restore`) e `--mode apply --authorized` (chama
+`gaas_restore.apply_run`, uma transação: confere banco, plano e staging, exige as tabelas
+vazias, suspende o trigger de CAC só durante a inserção, confere o hash reconstruído de cada
+linha e grava a cobertura em `gaas_data_coverage`). Hash divergente e par ambíguo ficam
+segurados no esquema privado; template sem destino entra nulo com o original na auditoria.
+Reexecutar um run aplicado não grava nada. As telas de Aquisição mostram o aviso de histórico
+parcial enquanto a cobertura for parcial.
 
 ## Verificação do executor
 

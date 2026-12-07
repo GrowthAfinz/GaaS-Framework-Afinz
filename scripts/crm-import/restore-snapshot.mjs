@@ -86,13 +86,16 @@ function batches(rows) {
 const numericColumns = new Set(['Base Total','Base Acionável','% Otimização de base','Custo Unitário Oferta','Custo Total da Oferta','Custo unitário do canal','Custo total canal','Custo Total Campanha','CAC','Taxa de Entrega','Taxa de Abertura','Taxa de Clique','Taxa de Proposta','Taxa de Aprovação','Taxa de Finalização','Taxa de Conversão','Cartões Gerados','Aprovados','Propostas','Emissões Independentes','Emissões Assistidas']);
 const hasNumericValue = data => Object.entries(data).some(([k, v]) => numericColumns.has(k) && JSON.isRawJSON(v));
 
+// Same dispatch identity as the executor: canonical journey (activities only), activity, channel, date.
+export const dispatchKey = (table, d) => [table === 'activities' ? String(d.jornada ?? '').trim().toUpperCase().replace(/^JOR_AQUISICAO_/, 'JOR_AQS_') : '', String(d['Activity name / Taxonomia'] ?? '').trim().toLowerCase(), d.Canal, d['Data de Disparo']].join('\u0001');
+
 function localChecks(rows) {
   const ids = {}, natural = {}, result = {};
   for (const table of TABLES) {
     const seen = new Set(); let duplicates = 0;
     for (const { data } of rows[table]) { if (seen.has(data.id)) duplicates++; seen.add(data.id); }
     ids[table] = seen;
-    const keyOf = d => [table === 'activities' ? String(d.jornada ?? '').trim().toUpperCase().replace(/^JOR_AQUISICAO_/, 'JOR_AQS_') : '', String(d['Activity name / Taxonomia'] ?? '').trim().toLowerCase(), d.Canal, d['Data de Disparo']].join('\u0001');
+    const keyOf = d => dispatchKey(table, d);
     const groups = new Map();
     for (const { data } of rows[table]) groups.set(keyOf(data), (groups.get(keyOf(data)) ?? 0) + 1);
     natural[table] = [...groups.values()].filter(n => n > 1);
