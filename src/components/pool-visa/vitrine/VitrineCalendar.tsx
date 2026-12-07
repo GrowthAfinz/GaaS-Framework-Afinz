@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { CalendarDays, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronRight, TriangleAlert } from 'lucide-react';
 import { CalendarSummary } from '../../launch-planner/CalendarSummary';
 import './VitrineCalendar.css';
-import { buildVitrineCalendar } from './calendarModel';
+import { buildVitrineCalendar, getVitrineMetrics } from './calendarModel';
 import { DATA, GROUP_LABEL, GROUPS, LATEST, benefit, br, isoDate, latestBriefing, toPositions, today, type Position } from './model';
 
 const latestPositions = DATA.positions[DATA.positions.length - 1];
@@ -16,7 +16,7 @@ const colors = {
   GENERICO: 'border-t-cyan-500',
 };
 
-export function VitrineCalendar({ onOpen }: { onOpen: (id: string) => void }) {
+export function VitrineCalendar({ onOpen, onQueue }: { onOpen: (id: string) => void; onQueue: (group: string) => void }) {
   const rounds = useMemo(() => buildVitrineCalendar(toPositions(latestPositions), latestBriefing.rows, today), []);
   const [date, setDate] = useState(() => [...rounds.keys()].find(day => day >= today) ?? today);
   const [month, setMonth] = useState(() => parseISO(date));
@@ -79,16 +79,23 @@ export function VitrineCalendar({ onOpen }: { onOpen: (id: string) => void }) {
               const positions = selected.positions.filter(position => position.grupo === group).sort((a, b) => a.posicao - b.posicao);
               const primary = positions.filter(position => position.posicao <= 3);
               const reserves = positions.filter(position => position.posicao > 3);
+              const metrics = getVitrineMetrics(rounds, latestBriefing.rows, group, date);
               return <article key={group} className={`min-w-0 rounded-xl border border-t-2 border-slate-200 px-3 pb-2 pt-3 ${colors[group]}`}>
                 <h4 className="text-sm font-bold text-slate-900">{GROUP_LABEL[group]}</h4>
+                <VitrineIndicators metrics={metrics} totalPrimary={primary.length} onSelectDate={date => selectDay(parseISO(date))} />
                 <ol className="mt-1 divide-y divide-slate-100">
-                  {primary.map(position => <OfferRow key={position.ofertaId} position={position} onOpen={onOpen} />)}
+                  {primary.map(position => <OfferRow key={position.ofertaId} position={position} onOpen={onOpen} nextRound={metrics.next} />)}
                 </ol>
                 {primary.length < 3 && <p className="py-2 text-xs font-medium text-amber-900">{primary.length ? 'Seleção com menos de três ofertas' : 'Sem ofertas elegíveis na fonte'}</p>}
-                {reserves.length > 0 && <details className="mt-1 border-t border-slate-100 pt-2">
+                <div className="mt-1 border-t border-slate-100 pt-2">
+                {reserves.length > 0 && <details>
                   <summary className="cursor-pointer text-xs font-medium text-slate-600">Reservas ({reserves.length})</summary>
                   <ol className="divide-y divide-slate-100">{reserves.map(position => <OfferRow key={position.ofertaId} position={position} onOpen={onOpen} />)}</ol>
                 </details>}
+                <button type="button" onClick={() => onQueue(group)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-cyan-800 hover:underline">
+                  Ver fila completa <ChevronRight size={12} aria-hidden="true" />
+                </button>
+                </div>
               </article>;
             })}
           </div>}
@@ -99,9 +106,52 @@ export function VitrineCalendar({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function OfferRow({ position, onOpen }: { position: Position; onOpen: (id: string) => void }) {
+function VitrineIndicators({ metrics, totalPrimary, onSelectDate }: {
+  metrics: ReturnType<typeof getVitrineMetrics>;
+  totalPrimary: number;
+  onSelectDate: (date: string) => void;
+}) {
+  const repeat = metrics.returnIn;
+  const shortDate = (date: string) => br(date).slice(0, 5);
+  const risk = metrics.brands < 3 ? 'Menos de 3 marcas elegíveis nesta data'
+    : metrics.shortage ? `Menos de 3 marcas elegíveis a partir de ${br(metrics.shortage)}` : null;
+  return <>
+    <dl className="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 text-xs">
+      <div>
+        <dt className="text-[11px] text-slate-600">Ofertas vigentes</dt>
+        <dd className="font-bold tabular-nums text-slate-900">{metrics.valid} de {metrics.catalog}</dd>
+        <dd className="text-[11px] text-slate-600">{metrics.brands} {metrics.brands === 1 ? 'marca' : 'marcas'}</dd>
+      </div>
+      <div>
+        <dt className="text-[11px] text-slate-600">Próximo vencimento</dt>
+        <dd className="font-bold tabular-nums text-slate-900">{metrics.expiry ? shortDate(metrics.expiry) : 'Sem data prevista'}</dd>
+        {metrics.expiry && <dd className="text-[11px] text-slate-600">{metrics.expiryCount} {metrics.expiryCount === 1 ? 'oferta' : 'ofertas'}</dd>}
+      </div>
+    </dl>
+    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] text-slate-600">
+      {metrics.repeatComparable
+        ? <details><summary className="cursor-pointer font-semibold">{metrics.repeated.length} de {totalPrimary} marcas da rodada anterior</summary>
+            {metrics.repeated.length > 0
+              ? <ul className="mt-1 space-y-0.5">{metrics.repeated.map(item => <li key={item.brand}>{item.brand} · {item.sameOffer ? 'mesma oferta' : 'outra oferta'}</li>)}</ul>
+              : <p className="mt-1">Todas as marcas mudaram.</p>}
+          </details>
+        : <span>Sem comparação anterior</span>}
+      {repeat
+        ? <button type="button" onClick={() => onSelectDate(repeat.date)} className="font-semibold text-cyan-800 hover:underline" title={br(repeat.date)}>
+            Trio volta em {repeat.rounds} {repeat.rounds === 1 ? 'rodada' : 'rodadas'} · {shortDate(repeat.date)}
+          </button>
+        : metrics.hasTrio && <span>Sem repetição do trio na previsão</span>}
+    </div>
+    {risk && <p className="mt-2 flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-950">
+      <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden="true" />{risk}
+    </p>}
+  </>;
+}
+
+function OfferRow({ position, onOpen, nextRound }: { position: Position; onOpen: (id: string) => void; nextRound?: string }) {
   const offer = LATEST.get(position.ofertaId);
   const expiry = isoDate(offer?.FIM);
+  const expiresBeforeNext = Boolean(expiry && nextRound && expiry >= position.dtRodada && expiry < nextRound);
   return <li>
     <button type="button" onClick={() => onOpen(position.ofertaId)} className="group flex w-full items-center gap-2 rounded-md py-2 text-left hover:bg-slate-50 focus-visible:outline focus-visible:outline-cyan-700">
       <span className="grid size-5 shrink-0 place-items-center rounded-md bg-slate-100 text-[10px] font-bold text-slate-700">{position.posicao}</span>
@@ -109,6 +159,7 @@ function OfferRow({ position, onOpen }: { position: Position; onOpen: (id: strin
       <span className="min-w-0 flex-1">
         <span className="block break-words text-xs font-bold text-slate-900">{offer?.MARCA || position.ofertaId}</span>
         {offer && <span className="block text-[11px] text-slate-600">{benefit(offer)}{expiry ? ` · até ${br(expiry).slice(0, 5)}` : ''}</span>}
+        {expiresBeforeNext && <span className="block text-[11px] font-semibold text-amber-900">Vence antes da próxima rodada</span>}
       </span>
       <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-slate-400 group-hover:text-cyan-800" />
     </button>
