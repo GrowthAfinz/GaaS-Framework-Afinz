@@ -107,7 +107,7 @@ export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, renderDa
                 </div>
             </div>
 
-            <div className="grid grid-cols-7 mb-2">
+            <div className={`mb-2 grid grid-cols-7 ${renderDay ? 'gap-1' : ''}`}>
                 {(renderDay ? ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] : ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']).map((day, i) => (
                     <div
                         key={i}
@@ -120,7 +120,7 @@ export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, renderDa
             </div>
 
             <div className="flex justify-center pt-1">
-                <div className="grid grid-cols-7 gap-1 w-full max-w-[560px]">
+                <div className={`grid w-full grid-cols-7 gap-1 ${renderDay ? '' : 'max-w-[560px]'}`}>
                     {calendarDays.map((day) => {
                         const isCurrentMonth = isSameMonth(day, displayDate);
                         if (renderDay) return <React.Fragment key={day.toISOString()}>{renderDay(day, isCurrentMonth)}</React.Fragment>;

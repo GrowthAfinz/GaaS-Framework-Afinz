@@ -3,6 +3,7 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { CalendarDays, ChevronRight } from 'lucide-react';
 import { CalendarSummary } from '../../launch-planner/CalendarSummary';
+import './VitrineCalendar.css';
 import { buildVitrineCalendar } from './calendarModel';
 import { DATA, GROUP_LABEL, GROUPS, LATEST, benefit, br, isoDate, latestBriefing, toPositions, today, type Position } from './model';
 
@@ -32,13 +33,13 @@ export function VitrineCalendar({ onOpen }: { onOpen: (id: string) => void }) {
         <div className="flex items-center gap-3">
           <span className="rounded-xl bg-cyan-800 p-2.5 text-white"><CalendarDays size={19} aria-hidden="true" /></span>
           <div>
-            <h2 id="vitrine-calendar-title" className="text-lg font-bold tracking-tight text-slate-900">Calendário de vitrines</h2>
-            <p className="text-xs text-slate-600">Rodadas às segundas e sextas</p>
+            <h2 id="vitrine-calendar-title" className="text-lg font-bold tracking-tight text-slate-900">Calendário de vitrines · PSA</h2>
+            <p className="text-xs text-slate-600">Pool Shopping Afinz · segundas e sextas</p>
           </div>
         </div>
         <span className="text-xs text-slate-600">Dados SFMC de {br(latestPositions.fileDate)}</span>
       </header>
-      <div className="grid items-start gap-4 p-3 sm:p-5 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)]">
+      <div className="psa-calendar-layout grid items-start gap-4 p-3 sm:p-5">
         <div>
           <CalendarSummary displayDate={month} onMonthChange={setMonth} renderDay={(day, currentMonth) => {
             const key = format(day, 'yyyy-MM-dd');
@@ -50,7 +51,7 @@ export function VitrineCalendar({ onOpen }: { onOpen: (id: string) => void }) {
             return (
               <button type="button" onClick={() => selectDay(day)} aria-pressed={active}
                 aria-label={format(day, 'PPP', { locale: ptBR }) + (round ? ', ' + label[round.status] : ', sem rodada')}
-                className={`relative flex aspect-square min-h-8 flex-col items-center justify-center gap-0.5 rounded-lg border text-xs font-semibold transition hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-700 sm:text-sm ${tone} ${active ? 'ring-2 ring-inset ring-cyan-700' : ''} ${currentMonth ? '' : 'opacity-50'}`}>
+                className={`relative flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-lg border text-xs font-semibold transition hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-700 sm:text-sm ${tone} ${active ? 'ring-2 ring-inset ring-cyan-700' : ''} ${currentMonth ? '' : 'opacity-50'}`}>
                 {format(day, 'd')}
                 {round && <span aria-hidden="true" className={`size-1.5 rounded-full ${round.status === 'recorded' ? 'bg-cyan-700' : 'bg-violet-600'}`} />}
               </button>
@@ -71,7 +72,7 @@ export function VitrineCalendar({ onOpen }: { onOpen: (id: string) => void }) {
           </div>
           {!selected && <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Sem rodada disponível nesta data. Selecione um dia destacado no calendário.</p>}
           {selected?.status === 'forecast' && !selected.themeReady && (
-            <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">O tema BF26_V1 está fora da vigência ou sem configuração única para esta data. A seleção abaixo pressupõe a regularização do tema.</p>
+            <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">O tema Shopping_Afinz ainda não está vigente nesta extração do SFMC. A seleção é uma previsão para planejamento.</p>
           )}
           {selected && <div className="grid gap-3 sm:grid-cols-2">
             {GROUPS.map(group => {
@@ -91,7 +92,7 @@ export function VitrineCalendar({ onOpen }: { onOpen: (id: string) => void }) {
               </article>;
             })}
           </div>}
-          {selected?.status === 'forecast' && <p className="mt-3 text-xs text-slate-600">A previsão aplica a regra de rotação da Q8 ao briefing de {br(latestBriefing.fileDate)} e considera as rodadas previstas anteriores.</p>}
+          {selected?.status === 'forecast' && <p className="mt-3 text-xs text-slate-600">A previsão aplica a regra de rotação da Q8 ao briefing de {br(latestBriefing.fileDate)} e considera o histórico do Pool e as rodadas previstas anteriores.</p>}
         </div>
       </div>
     </section>

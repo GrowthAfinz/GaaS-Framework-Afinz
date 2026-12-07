@@ -1,7 +1,9 @@
 import { addDays, format, getDay, parseISO } from 'date-fns';
 import { GROUPS, filled, isoDate, isTrue, type Position, type Row } from './model';
 
-const THEME = 'BF26_V1';
+const THEME = 'Shopping_Afinz';
+const HISTORICAL_THEME = 'BF26_V1';
+const isShoppingTheme = (theme: string) => theme.trim().toUpperCase() === THEME.toUpperCase();
 const FORECAST_DAYS = 84;
 type Group = typeof GROUPS[number];
 export type CalendarRound = {
@@ -19,7 +21,7 @@ export function buildVitrineCalendar(history: Position[], briefing: Row[], today
   const rounds = new Map<string, CalendarRound>();
   const lastAppearance = new Map<string, string>();
   const offers = briefing.filter(row => row.TIPO === 'OFERTA' && [row.MARCA, row.FOTO, row.VALOR, row.LINK].every(filled));
-  const themes = briefing.filter(row => row.TIPO === 'TEMA' && row.VERSAO === THEME);
+  const themes = briefing.filter(row => row.TIPO === 'TEMA' && isShoppingTheme(row.VERSAO ?? ''));
   const register = (positions: Position[], date: string) => {
     for (const p of positions) {
       if (p.posicao > 3) continue;
@@ -29,7 +31,7 @@ export function buildVitrineCalendar(history: Position[], briefing: Row[], today
   };
 
   for (const p of history) {
-    if (!p.dtRodada || p.versaoTema !== THEME || p.celula !== 'TODAS' || !isTrue(p.ativa) || p.posicao < 1 || p.posicao > 6) continue;
+    if (!p.dtRodada || (!isShoppingTheme(p.versaoTema ?? '') && p.versaoTema !== HISTORICAL_THEME) || p.celula !== 'TODAS' || !isTrue(p.ativa) || p.posicao < 1 || p.posicao > 6) continue;
     const round = rounds.get(p.dtRodada) ?? { positions: [], status: 'recorded', themeReady: true };
     round.positions.push(p);
     rounds.set(p.dtRodada, round);

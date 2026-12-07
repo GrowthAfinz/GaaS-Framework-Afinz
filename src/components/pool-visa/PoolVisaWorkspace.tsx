@@ -140,7 +140,7 @@ export const PoolVisaWorkspace: React.FC<{ poolSelector: React.ReactNode; period
         extraView={<button type="button" aria-current={view === 'vitrine' ? 'page' : undefined} onClick={() => setView('vitrine')} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${view === 'vitrine' ? 'bg-white text-slate-900 shadow-sm' : 'text-white/80 hover:bg-white/15 hover:text-white'}`}>Vitrine Pool</button>}
         onViewChange={setView}
         views={VIEWS}
-        description={<>{buLabel} · Pool de Ofertas Vai de Visa · SFMC{lastUpdate ? ` atualizado em ${new Date(lastUpdate).toLocaleDateString('pt-BR')}` : ''}{lp?.lastRun ? ` · GA4 lido em ${new Date(lp.lastRun.createdAt).toLocaleDateString('pt-BR')}` : ''}</>}
+        description={<>{buLabel} · Pool Shopping Afinz (PSA) · SFMC{lastUpdate ? ` atualizado em ${new Date(lastUpdate).toLocaleDateString('pt-BR')}` : ''}{lp?.lastRun ? ` · GA4 lido em ${new Date(lp.lastRun.createdAt).toLocaleDateString('pt-BR')}` : ''}</>}
         summaryStrip={
           <>
             <ReportKpiStrip items={[
