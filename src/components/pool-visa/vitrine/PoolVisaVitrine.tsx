@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { VitrineCalendar } from './VitrineCalendar';
 import { Rotation, plannedQueue } from './Rotation';
 import { DATA, GROUPS, GROUP_LABEL, LATEST, MOTIVO_LABEL, benefit, br, daysUntil, filled, isTrue, isoDate, latestBriefing, toPositions, versionDate, versionsOf, type Position, type Row } from './model';
 import type { PoolDispatchRow } from '../poolVisaModel';
@@ -114,7 +115,8 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
   const fins = [...new Set(positions.map((p) => isoDate(LATEST.get(p.ofertaId)?.FIM)).filter(Boolean))];
   return (
     <div className="space-y-5">
-      <p className="text-xs text-slate-600">Seleções registradas no SFMC · conteúdo e assets do briefing preparado em 26/11/2026</p>
+      <VitrineCalendar onOpen={setOffer} />
+      <p className="text-xs text-slate-600">Seleções registradas no SFMC · briefing de {br(latestBriefing.fileDate)}</p>
       <div className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <Select label="Fonte SFMC" value={snapId} onChange={setSnapId} options={DATA.positions.map((s) => ({ value: s.id, label: `${br(s.fileDate)} · ${s.rows.length} linhas` }))} />
         <Select label="Seleção de ofertas" value={v} onChange={setVersion} options={versions.map((x) => ({ value: x, label: `${br(versionDate(x))} (${toPositions(snap).filter((p) => p.versao === x).length} posições)` }))} />

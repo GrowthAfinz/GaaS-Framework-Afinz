@@ -5,13 +5,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CalendarData } from '../../types/framework';
 
 interface CalendarSummaryProps {
-    data: CalendarData;
+    data?: CalendarData;
+    renderDay?: (day: Date, isCurrentMonth: boolean) => React.ReactNode;
     onDayClick?: (date: Date) => void;
     displayDate: Date;
     onMonthChange: (date: Date) => void;
 }
 
-export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, onDayClick, displayDate, onMonthChange }) => {
+export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, renderDay, onDayClick, displayDate, onMonthChange }) => {
     const calendarDays = useMemo(() => {
         const monthStart = startOfMonth(displayDate);
         const start = startOfWeek(monthStart);
@@ -22,7 +23,7 @@ export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, onDayCli
         onMonthChange(newDate);
     };
 
-    const allActivities = useMemo(() => Object.values(data).flat(), [data]);
+    const allActivities = useMemo(() => Object.values(data ?? {}).flat(), [data]);
 
     const getDayMetrics = (day: Date) => {
         const activities = allActivities.filter(a => {
@@ -93,7 +94,7 @@ export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, onDayCli
                     >
                         <ChevronLeft size={18} />
                     </button>
-                    <h2 className="text-lg font-bold text-slate-800 uppercase min-w-[200px] text-center">
+                    <h2 className="text-lg font-bold text-slate-800 uppercase min-w-0 text-center sm:min-w-[160px]">
                         {format(displayDate, 'MMMM yyyy', { locale: ptBR })}
                     </h2>
                     <button
@@ -107,7 +108,7 @@ export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, onDayCli
             </div>
 
             <div className="grid grid-cols-7 mb-2">
-                {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((day, i) => (
+                {(renderDay ? ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] : ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']).map((day, i) => (
                     <div
                         key={i}
                         className={`text-center text-xs font-semibold py-2 ${i === 0 || i === 6 ? 'text-cyan-600' : 'text-slate-400'
@@ -121,8 +122,9 @@ export const CalendarSummary: React.FC<CalendarSummaryProps> = ({ data, onDayCli
             <div className="flex justify-center pt-1">
                 <div className="grid grid-cols-7 gap-1 w-full max-w-[560px]">
                     {calendarDays.map((day) => {
-                        const { count, byBU, byBUCartoes, hasDraft } = getDayMetrics(day);
                         const isCurrentMonth = isSameMonth(day, displayDate);
+                        if (renderDay) return <React.Fragment key={day.toISOString()}>{renderDay(day, isCurrentMonth)}</React.Fragment>;
+                        const { count, byBU, byBUCartoes, hasDraft } = getDayMetrics(day);
                         const isToday = isSameDay(day, new Date());
                         const weekend = isWeekend(day);
 
