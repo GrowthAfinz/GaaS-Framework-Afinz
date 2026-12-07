@@ -151,6 +151,25 @@ auditado para preparar uma correção inversa, protegida pelo after atual e auto
 Before/after completos ficam também em `gaas_update_candidates`, associados ao run do recibo.
 Um pedido de atualizar CRM não ativa jornadas SFMC nem carrega a tabela de consumo SFMC.
 
+## Simulação de restauração de uma foto do cache
+
+Para levar uma foto verificada do cache (por exemplo, a de outro projeto) para um banco novo,
+mantendo os IDs, existe só o modo de simulação. Ele não grava nada e não tem modo de aplicação:
+
+```powershell
+node scripts/crm-import/restore-snapshot.mjs --project <destino> --source-project <origem> --snapshot <pasta-do-cache> --out <pasta-privada>
+node scripts/crm-import/cli-bridge.mjs --out <pasta-privada> --project <destino> --read-only
+```
+
+Confere, em SELECTs únicos por lote: integridade da foto contra o hash calculado pelo banco de
+origem, colunas da foto que o destino não tem, colunas geradas (fora da lista de inserção, com a
+regra recalculada sobre a linha tipada), colisão por ID e por disparo (mesma regra do executor),
+hash da linha tipada contra o hash de origem, vínculo de `activities_id` e destino dos
+`template_id` em `communication_templates`. O cache passou por números do JavaScript; diferença
+de hash em linha com valor numérico é classificada à parte das inexplicadas, que bloqueiam.
+Saídas: `restore-plan.json`, `restore-summary.json`, `restore-templates.json`,
+`restore-mismatch-ids.json`. Aplicar exige um passo próprio, revisado e autorizado.
+
 ## Verificação do executor
 
 ```powershell

@@ -22,6 +22,7 @@ const MIGRATIONS = [
   '20261207200200_lote1_rentabilizacao_activities.sql',
   '20261207200300_lote1_gaas_update_audit.sql',
   '20261207200400_lote1_import_playbook.sql',
+  '20261207200500_lote1_activities_numeric_precision.sql',
 ];
 // Origin live contract (information_schema udt_name), executor cache metadata of 2026-12-01.
 const TEXT = ['status','BU','jornada','Activity name / Taxonomia','Canal','Safra','Parceiro','SIGLA_Parceiro','Segmento','SIGLA_Segmento','Subgrupos','Etapa de aquisição','Perfil de Crédito','Produto','Oferta','Promocional','SIGLA_Oferta','Oferta 2','Promocional 2'];
@@ -49,10 +50,10 @@ create table public.activities (
   "Safra" varchar, "Parceiro" varchar, "SIGLA_Parceiro" varchar, "Segmento" varchar, "SIGLA_Segmento" varchar, "Subgrupos" varchar,
   "Etapa de aquisição" varchar, "Perfil de Crédito" varchar, "Produto" varchar, "Oferta" varchar, "Promocional" varchar,
   "SIGLA_Oferta" varchar, "Oferta 2" varchar, "Promocional 2" varchar, "Ordem de disparo" integer, "Base Total" integer,
-  "Base Acionável" integer, "% Otimização de base" numeric, "Custo Unitário Oferta" numeric, "Custo Total da Oferta" numeric,
-  "Custo unitário do canal" numeric, "Custo total canal" numeric, "Custo Total Campanha" numeric, "CAC" numeric,
-  "Taxa de Entrega" numeric, "Taxa de Abertura" numeric, "Taxa de Clique" numeric, "Taxa de Proposta" numeric,
-  "Taxa de Aprovação" numeric, "Taxa de Finalização" numeric, "Taxa de Conversão" numeric, "Cartões Gerados" integer,
+  "Base Acionável" integer, "% Otimização de base" numeric(5,2), "Custo Unitário Oferta" numeric(10,2), "Custo Total da Oferta" numeric(12,2),
+  "Custo unitário do canal" numeric(10,2), "Custo total canal" numeric(12,2), "Custo Total Campanha" numeric(12,2), "CAC" numeric(10,2),
+  "Taxa de Entrega" numeric(5,2), "Taxa de Abertura" numeric(5,2), "Taxa de Clique" numeric(5,2), "Taxa de Proposta" numeric(5,2),
+  "Taxa de Aprovação" numeric(5,2), "Taxa de Finalização" numeric(5,2), "Taxa de Conversão" numeric(5,2), "Cartões Gerados" integer,
   "Aprovados" integer, "Propostas" integer, "Emissões Independentes" integer, "Emissões Assistidas" integer,
   created_at timestamptz default now(), updated_at timestamptz default now(), template_id text);
 -- Generated as in the destination (same expressions over varchar).
@@ -102,11 +103,14 @@ test('migrations align the destination with the origin executor contract', async
     const generated = (await db.query(`select attname from pg_attribute where attrelid='public.activities'::regclass and attgenerated='s' order by 1`)).rows.map(r => r.attname);
     assert.deepEqual(generated, ['parceiro_canonico','parceiro_canonico_confianca','parceiro_canonico_motivo']);
     assert.ok((await db.query(`select 1 from pg_indexes where indexname='idx_activities_parceiro_canonico'`)).rows.length);
+    // udt_name hides precision: the origin keeps numeric without limit.
+    const limited = (await db.query(`select attrelid::regclass::text||'.'||attname c from pg_attribute where attrelid in ('public.activities'::regclass,'public.rentabilizacao_activities'::regclass) and attnum>0 and not attisdropped and atttypid='numeric'::regtype and atttypmod<>-1`)).rows;
+    assert.deepEqual(limited, [], 'numeric columns keep the origin precision');
   } finally { await db.close(); }
 });
 
 test('contract migration also works after the financial contract (order applied in the destination)', async () => {
-  const db = await migrated({ order: [...MIGRATIONS.slice(1), MIGRATIONS[0]] });
+  const db = await migrated({ order: [...MIGRATIONS.slice(1, 5), MIGRATIONS[0], MIGRATIONS[5]] });
   try {
     for (const [table, expected] of Object.entries(ORIGIN)) assert.deepEqual(await columns(db, table), expected, table);
     assert.equal((await db.query(`select count(*)::int n from pg_trigger where tgname='activities_derive_cac'`)).rows[0].n, 1);
@@ -142,10 +146,11 @@ test('executor applies acquisition and rentabilização through the recreated co
     assert.equal(r.k, 0);
     // Financial RPC recomputes channel cost and CAC on a later metric update.
     const id = (await db.query(`select id from public.activities`)).rows[0].id;
-    await db.query(`select * from public.bulk_update_activities_from_json($1::jsonb)`, [JSON.stringify([{ id, 'Base Acionável': 1000, 'Cartões Gerados': 4 }])]);
-    const after = (await db.query(`select "Custo total canal"::float8 ch, "CAC"::float8 cac from public.activities`)).rows[0];
+    await db.query(`select * from public.bulk_update_activities_from_json($1::jsonb)`, [JSON.stringify([{ id, 'Base Acionável': 1000, 'Cartões Gerados': 3 }])]);
+    const after = (await db.query(`select "Custo unitário do canal"::text u, "Custo total canal"::float8 ch, "CAC"::float8 cac from public.activities`)).rows[0];
+    assert.equal(Number(after.u), 0.0748, 'unit cost is not rounded to 2 decimals');
     assert.ok(Math.abs(after.ch - 1000 * 0.0748) < 1e-9, String(after.ch));
-    assert.ok(Math.abs(after.cac - after.ch / 4) < 1e-9);
+    assert.ok(Math.abs(after.cac - after.ch / 3) < 1e-9, 'CAC keeps the trigger precision');
   } finally { await db.close(); }
 });
 test.after(() => fs.rm(root, { recursive: true, force: true }));
