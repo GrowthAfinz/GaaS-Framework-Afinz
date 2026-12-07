@@ -366,8 +366,10 @@ function App() {
 
   if (!user) return <LoginView />;
 
-  const isRecoveryFlow = urlHash.includes('type=recovery');
-  const isInviteFlow = urlHash.includes('type=invite');
+  const authFlow = new URLSearchParams(window.location.search).get('auth_flow');
+  const hashFlow = new URLSearchParams(urlHash.slice(1)).get('type');
+  const isRecoveryFlow = authFlow === 'recovery' || hashFlow === 'recovery';
+  const isInviteFlow = authFlow === 'invite' || hashFlow === 'invite';
 
   if (user && (isRecoveryFlow || isInviteFlow)) {
     return <SetPasswordView />;
