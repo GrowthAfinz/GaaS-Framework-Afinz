@@ -39,6 +39,7 @@ import { LaunchPlanner } from './components/launch-planner/LaunchPlanner';
 import PaidMediaAfinzApp from './modules/paid-media-afinz/PaidMediaAfinzApp';
 import { AnimatePresence } from 'framer-motion';
 import { PageTransition } from './components/layout/PageTransition';
+import { PartialHistoryNotice } from './components/layout/PartialHistoryNotice';
 import './App.css';
 import { useAuth } from './context/AuthContext';
 import { FilterState } from './types/framework';
@@ -450,6 +451,7 @@ function App() {
       )}
 
       <div className="flex-1 pb-10">
+        <PartialHistoryNotice activeTab={activeTab} />
         {loading && !hasData && !canRenderWithoutFrameworkData && (
           <div className="flex flex-col items-center justify-center h-[calc(var(--screen-h)-200px)]">
             <div className="text-center">

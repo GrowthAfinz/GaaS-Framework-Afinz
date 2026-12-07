@@ -36,18 +36,20 @@ Se o usuário especificar período ou frentes, use esse recorte em vez do perfil
    não use caminhos históricos de worktrees arquivadas.
 2. Leia docs/reference/activities-csv-ingest.md do checkout, incluindo a ponte MCP.
    O executor e os testes são versionados no projeto, sem cópia alternativa do parser nesta skill.
-3. Confirme via conector o projeto GaaS Framework Afinz, mipiwxadnpwtcgfcedym, saudável.
+3. Confirme o projeto ativo do registro do executor (contingência: GaaS Framework 2,
+   jkndlhodwjrtwzodushp) e passe-o em --project. A origem mipiwxadnpwtcgfcedym está em
+   quarentena e é recusada. Sem acesso pelo conector, use scripts/crm-import/cli-bridge.mjs.
 4. Use Node 24.11.1 e as dependências do lockfile. Cache e arquivos reais ficam em outputs/,
    ignorados pelo Git. Não publique esses dados no catálogo, Pages ou vault.
 
 Simular:
-    npm run crm:csv -- --csv 'CAMINHO.csv' --out 'outputs/crm-import/LOTE'
+    npm run crm:csv -- --project REF --csv 'CAMINHO.csv' --out 'outputs/crm-import/LOTE'
 
 Atualizar quando autorizado pelo pedido:
-    npm run crm:csv -- --csv 'CAMINHO.csv' --out 'outputs/crm-import/LOTE' --apply
+    npm run crm:csv -- --project REF --csv 'CAMINHO.csv' --out 'outputs/crm-import/LOTE' --apply
 
 O terminal aguarda a ponte com o conector. Pelo contrato documentado no projeto:
-ler nextRequest(out) de scripts/crm-import/mcp-bridge.mjs, encaminhar sql e projectId
+ler nextRequest(out, REF) de scripts/crm-import/mcp-bridge.mjs, encaminhar sql e projectId
 sem modificações ao execute_sql do conector e salvar a resposta JSON bruta em responsePath.
 Repetir até status.json finalizar; conferir também o processo e receipt.json.
 Use caminhos absolutos. Descubra o nome atual da ferramenta no host.
@@ -58,7 +60,7 @@ no calendário de São Paulo; demais frentes no período completo do arquivo.
 O recorte explícito do usuário prevalece. Overrides:
 --today YYYY-MM-DD --acquisition-from YYYY-MM-DD --acquisition-to YYYY-MM-DD.
 
-O cache em outputs/crm-import/cache é conferido por contagem e hash de todas as linhas no
+O cache em outputs/crm-import/cache/REF é conferido por contagem e hash de todas as linhas no
 banco. Reutilize-o entre cargas. Com mudanças, busca o delta e reconcilia o resultado;
 exclusão, edição sem timestamp ou cache inconsistente provocam leitura completa da tabela.
 Não use apenas timestamps como prova de consistência.
@@ -87,10 +89,10 @@ ficam em gaas_update_candidates associados ao run.
 
 Erro no SQL final reverte todos os disparos; staging é somente o plano em revisão.
 Em timeout/perda de resposta, confira a persistência antes de repetir:
-    npm run crm:csv -- --verify-run UUID --out 'outputs/crm-import/VERIFICACACAO'
+    npm run crm:csv -- --project REF --verify-run UUID --out 'outputs/crm-import/VERIFICACACAO'
 
 Para aplicar plano revisado:
-    npm run crm:csv -- --apply-plan plan.json --expect-plan-id HASH --out DIRETORIO
+    npm run crm:csv -- --project REF --apply-plan plan.json --expect-plan-id HASH --out DIRETORIO
 
 A repetição da transação não duplica disparos e bloqueia se o after auditado mudou.
 Não faça rollback cego; prepare correção inversa com comparação do estado atual.

@@ -1,14 +1,16 @@
 # Atualização direta do CRM por CSV
 
 Executor: `scripts/activities-csv.mjs`. Skill: `.claude/skills/gaas-activities-csv-ingest/SKILL.md`.
-Projeto fixo: **GaaS Framework Afinz**, `mipiwxadnpwtcgfcedym`.
+Projeto: obrigatório em `--project`, validado contra o registro em `scripts/crm-import/common.mjs`.
+Ativo na contingência: **GaaS Framework 2**, `jkndlhodwjrtwzodushp`. A origem `mipiwxadnpwtcgfcedym`
+está em quarentena e o executor recusa consultá-la; projeto desconhecido também é recusado.
 
 ## Operação
 
 ```powershell
-npm run crm:csv -- --csv 'C:/caminho/arquivo.csv' --out 'outputs/crm-import/lote-001'
+npm run crm:csv -- --project jkndlhodwjrtwzodushp --csv 'C:/caminho/arquivo.csv' --out 'outputs/crm-import/lote-001'
 # Aplicação somente quando o pedido autorizar atualizar o banco:
-npm run crm:csv -- --csv 'C:/caminho/arquivo.csv' --out 'outputs/crm-import/lote-002' --apply
+npm run crm:csv -- --project jkndlhodwjrtwzodushp --csv 'C:/caminho/arquivo.csv' --out 'outputs/crm-import/lote-002' --apply
 ```
 
 Sem `--apply`, o processo emite exclusivamente consultas SELECT. O transporte padrão é
@@ -44,8 +46,9 @@ invalida planos e atalhos anteriores, mesmo quando o parser de origem não mudou
 ## Ponte com o conector do agente
 
 1. Confirme o projeto pelo conector e inicie o comando com `exec_command`.
-2. Use `nextRequest(out)` de `scripts/crm-import/mcp-bridge.mjs` para ler a requisição pendente.
-3. Encaminhe **sem modificar** `sql` e `projectId` para `supabase_execute_sql`.
+2. Use `nextRequest(out, projectId)` de `scripts/crm-import/mcp-bridge.mjs` para ler a requisição pendente.
+3. Encaminhe **sem modificar** `sql` e `projectId` para `supabase_execute_sql`. A ponte recusa
+   caixa de correio ou requisição de outro projeto.
 4. Salve o resultado bruto do conector, como JSON, em `responsePath`. `apply_patch` permite
    salvar respostas grandes sem expor o conteúdo no chat ou exceder o limite de código do REPL.
 5. Continue até `status.json` indicar `complete` ou `failed`; confira o processo e `receipt.json`.
@@ -55,13 +58,13 @@ Exemplo de orquestração em `functions.exec`, depois de inicializar o REPL com
 
 ```javascript
 const poll = await tools.mcp__node_repl__js({
-  code: "nodeRepl.write(JSON.stringify({request:await bridge.nextRequest(out),status:JSON.parse(await fs.readFile(out+'/status.json','utf8'))}));",
+  code: "nodeRepl.write(JSON.stringify({request:await bridge.nextRequest(out,'jkndlhodwjrtwzodushp'),status:JSON.parse(await fs.readFile(out+'/status.json','utf8'))}));",
   title: 'Conferindo etapa da ingestão'
 });
 const state = JSON.parse(poll.content.find(c => c.type === 'text').text);
 if (state.request) {
   const req = state.request;
-  if (req.projectId !== 'mipiwxadnpwtcgfcedym') throw new Error('Projeto inesperado');
+  if (req.projectId !== 'jkndlhodwjrtwzodushp') throw new Error('Projeto inesperado');
   // Se o usuário pediu somente simulação, exija /^select\b/i.test(req.sql).
   const result = await tools.mcp__codex_apps__supabase_execute_sql({
     project_id: req.projectId, query: req.sql
@@ -76,9 +79,25 @@ está calculando localmente). Em outras IAs, implemente o mesmo contrato de mail
 o conector disponível. Cada processo tem diretório próprio; uma resposta antiga não é reutilizada.
 Os nomes de ferramentas do host podem mudar: descubra-os em vez de copiar um nome inexistente.
 
+## Ponte pela Supabase CLI
+
+Quando o conector do agente não tem acesso ao projeto, `scripts/crm-import/cli-bridge.mjs`
+encaminha a mesma caixa de correio pelo login da Supabase CLI do operador
+(`supabase db query --linked`), numa pasta de trabalho temporária por projeto, sem alterar o
+link do checkout e sem gravar credenciais. O SQL vai byte a byte; a resposta JSON da CLI é
+salva bruta. Em simulação use `--read-only`: qualquer SQL que não seja um SELECT único é
+recusado e o executor falha fechado.
+
+```powershell
+npm run crm:csv -- --project jkndlhodwjrtwzodushp --csv 'C:/caminho/arquivo.csv' --out 'outputs/crm-import/lote-001'
+node scripts/crm-import/cli-bridge.mjs --project jkndlhodwjrtwzodushp --out 'outputs/crm-import/lote-001' --read-only
+```
+
 ## Cache e eficiência
 
-Padrão: `outputs/crm-import/cache` no checkout. O cache contém dados de negócio e é ignorado
+Padrão: `outputs/crm-import/cache/<projeto>` no checkout. O preflight lê a identidade do cluster
+(`pg_control_system().system_identifier`); cache de outro projeto ou de outro banco é recusado.
+O plano grava projeto e identidade do banco, e o SQL de aplicação aborta se o banco mudou. O cache contém dados de negócio e é ignorado
 pelo Git; não publicar em Pages, skill ZIP, vault ou Storage.
 
 A primeira leitura pagina o histórico necessário ao parser. Depois, o executor compara a
@@ -106,8 +125,8 @@ O plano recebe hash do CSV original, runtime, recorte, contrato vivo e alteraç�
 Para aplicar um plano revisado sem recalcular:
 
 ```powershell
-npm run crm:csv -- --apply-plan 'outputs/crm-import/lote-001/plan.json' --expect-plan-id HASH --out 'outputs/crm-import/aplicacao-001'
-npm run crm:csv -- --verify-run UUID --out 'outputs/crm-import/verificacao-001'
+npm run crm:csv -- --project jkndlhodwjrtwzodushp --apply-plan 'outputs/crm-import/lote-001/plan.json' --expect-plan-id HASH --out 'outputs/crm-import/aplicacao-001'
+npm run crm:csv -- --project jkndlhodwjrtwzodushp --verify-run UUID --out 'outputs/crm-import/verificacao-001'
 ```
 
 A primeira etapa registra o run e os candidatos em `reviewing` / `ready`. São apenas o plano;
@@ -131,6 +150,36 @@ auditado para preparar uma correção inversa, protegida pelo after atual e auto
 `excluded.json`; SQLs de staging/aplicação quando utilizados; `receipt.json`; `status.json`.
 Before/after completos ficam também em `gaas_update_candidates`, associados ao run do recibo.
 Um pedido de atualizar CRM não ativa jornadas SFMC nem carrega a tabela de consumo SFMC.
+
+## Simulação de restauração de uma foto do cache
+
+Para levar uma foto verificada do cache (por exemplo, a de outro projeto) para um banco novo,
+mantendo os IDs, existe só o modo de simulação. Ele não grava nada e não tem modo de aplicação:
+
+```powershell
+node scripts/crm-import/restore-snapshot.mjs --project <destino> --source-project <origem> --snapshot <pasta-do-cache> --out <pasta-privada>
+node scripts/crm-import/cli-bridge.mjs --out <pasta-privada> --project <destino> --read-only
+```
+
+Confere, em SELECTs únicos por lote: integridade da foto contra o hash calculado pelo banco de
+origem, colunas da foto que o destino não tem, colunas geradas (fora da lista de inserção, com a
+regra recalculada sobre a linha tipada), colisão por ID e por disparo (mesma regra do executor),
+hash da linha tipada contra o hash de origem, vínculo de `activities_id` e destino dos
+`template_id` em `communication_templates`. O cache passou por números do JavaScript; diferença
+de hash em linha com valor numérico é classificada à parte das inexplicadas, que bloqueiam.
+Saídas: `restore-plan.json`, `restore-summary.json`, `restore-templates.json`,
+`restore-mismatch-ids.json`.
+
+A carga autorizada usa `scripts/crm-import/restore-apply.mjs` em três modos:
+`--mode plan` (só leitura: refaz a simulação e decide cada linha entre restaurar, restaurar
+com template nulo ou segurar, com motivos e interseções), `--mode stage --authorized` (grava só
+no esquema privado `gaas_restore`) e `--mode apply --authorized` (chama
+`gaas_restore.apply_run`, uma transação: confere banco, plano e staging, exige as tabelas
+vazias, suspende o trigger de CAC só durante a inserção, confere o hash reconstruído de cada
+linha e grava a cobertura em `gaas_data_coverage`). Hash divergente e par ambíguo ficam
+segurados no esquema privado; template sem destino entra nulo com o original na auditoria.
+Reexecutar um run aplicado não grava nada. As telas de Aquisição mostram o aviso de histórico
+parcial enquanto a cobertura for parcial.
 
 ## Verificação do executor
 

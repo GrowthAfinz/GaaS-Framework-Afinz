@@ -7,7 +7,8 @@ o produto oferecer essa opção; caso contrário, extraia/anexe os arquivos e pe
 SKILL.md. Anexar instruções não instala ferramentas nem concede acesso ao banco.
 
 A conta precisa conseguir executar Node e usar um conector Supabase com execute_sql,
-autorizado ao projeto GaaS Framework Afinz (mipiwxadnpwtcgfcedym).
+autorizado ao projeto ativo do executor (contingência: GaaS Framework 2, jkndlhodwjrtwzodushp;
+a origem mipiwxadnpwtcgfcedym está em quarentena).
 Use a autenticação própria da conta. Não coloque tokens ou senhas no pacote.
 
 ## Localizar o executor

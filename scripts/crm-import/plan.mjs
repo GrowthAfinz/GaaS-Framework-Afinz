@@ -5,7 +5,8 @@ export function profileFor(runtime, {today, acquisitionFrom, acquisitionTo, revi
   if(!validDate(today)||!validDate(profile.acquisitionFrom)||!validDate(profile.acquisitionTo)||profile.acquisitionFrom>profile.acquisitionTo)throw new Error('Invalid acquisition date range');
   return profile;
 }
-export function buildPlan(runtime,result,snapshot,{sourceHash,sourceName,parserHash,profile}) {
+export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceName,parserHash,profile}) {
+  if(!projectId)throw new Error('Plan requires the target project');
   const byId = new Map(snapshot.rows.activities.map(x=>[x.data.id,x]));
   const signatures = new Map();
   for(const row of snapshot.rows.rentabilizacao_activities){const d=row.data,k=runtime.buildDispatchSignature(d['Activity name / Taxonomia'],d.Canal,d['Data de Disparo']);if(!signatures.has(k))signatures.set(k,[]);signatures.get(k).push(row);}
@@ -42,13 +43,15 @@ export function buildPlan(runtime,result,snapshot,{sourceHash,sourceName,parserH
     if(Object.keys(payload).some(key=>!columns.has(key)))throw new Error('Payload does not match live schema');
     changes.push({...brief(c),table,operation:before?'update':'insert',targetId:before?.id??uuid([sourceHash,logical(c)]),expectedHash:existing?.fingerprint??null,payload,governance});
   }
-  const plan={version:VERSION,sourceHash,sourceName,parserHash,profile,contract:{schemaHash:snapshot.metadata.schemaHash,rpcHash:snapshot.metadata.rpcHash,triggerHash:snapshot.metadata.triggerHash,mappingHash:snapshot.metadata.mappingHash},snapshot:Object.fromEntries(Object.entries(snapshot.metadata.tables).map(([t,s])=>[t,{count:s.count,hash:s.hash}])),changes};
+  const plan={version:VERSION,projectId,sourceHash,sourceName,parserHash,profile,contract:{databaseId:snapshot.metadata.databaseId,schemaHash:snapshot.metadata.schemaHash,rpcHash:snapshot.metadata.rpcHash,triggerHash:snapshot.metadata.triggerHash,mappingHash:snapshot.metadata.mappingHash},snapshot:Object.fromEntries(Object.entries(snapshot.metadata.tables).map(([t,s])=>[t,{count:s.count,hash:s.hash}])),changes};
   plan.planId=hash(plan);plan.runId=uuid(plan.planId);
-  const summary={planId:plan.planId,runId:plan.runId,sourceHash,profile,sourceRows:result.importedRows,metrics:result.metrics?.length??result.candidates.length,candidates:changes.length,applied:0,selected:changes.length,domains:Object.fromEntries(['aquisicao','rentabilizacao'].map(d=>[d,{new:changes.filter(c=>c.domain===d&&c.operation==='insert').length,updates:changes.filter(c=>c.domain===d&&c.operation==='update').length}])),pending:pending.length,pendingReasons:Object.fromEntries([...new Set(pending.map(c=>c.reason))].map(r=>[r,pending.filter(c=>c.reason===r).length])),unchanged:unchanged.length,excluded:excluded.length,warnings:result.warnings,downloads:snapshot.downloads};
+  const summary={projectId,planId:plan.planId,runId:plan.runId,sourceHash,profile,sourceRows:result.importedRows,metrics:result.metrics?.length??result.candidates.length,candidates:changes.length,applied:0,selected:changes.length,domains:Object.fromEntries(['aquisicao','rentabilizacao'].map(d=>[d,{new:changes.filter(c=>c.domain===d&&c.operation==='insert').length,updates:changes.filter(c=>c.domain===d&&c.operation==='update').length}])),pending:pending.length,pendingReasons:Object.fromEntries([...new Set(pending.map(c=>c.reason))].map(r=>[r,pending.filter(c=>c.reason===r).length])),unchanged:unchanged.length,excluded:excluded.length,warnings:result.warnings,downloads:snapshot.downloads};
   return {plan,summary,pending,excluded,unchanged};
 }
-export function validatePlan(plan) {
+export function validatePlan(plan,projectId) {
   const {planId,runId,...body}=plan;
   if(body.version!==VERSION||hash(body)!==planId||uuid(planId)!==runId)throw new Error('Plan integrity check failed');
+  if(!body.projectId||!body.contract?.databaseId)throw new Error('Plan has no target project or database identity');
+  if(projectId!==undefined&&body.projectId!==projectId)throw new Error(`Plan targets project ${body.projectId}, not ${projectId}`);
   const ids=new Set();for(const row of body.changes){if(!['activities','rentabilizacao_activities'].includes(row.table)||ids.has(row.targetId)||!['insert','update'].includes(row.operation))throw new Error('Invalid or duplicate plan target');ids.add(row.targetId);}
 }
