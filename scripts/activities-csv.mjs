@@ -24,10 +24,11 @@ Options:
   --acquisition-to DATE      Default today
   --revision NAME            Explicit policy revision (default 1)
   --transport mcp            Host connector mailbox; no credentials in files
+  --hold-keys FILE           JSON [{key,reason}]: source candidates kept pending after review
 Without --apply, only SELECT queries are issued. --apply requires current user authorization.
 Use scripts/crm-import/mcp-bridge.mjs (or cli-bridge.mjs) to forward mailbox requests to the same project.
 No SFMC activation, consumption load or schema changes are performed.`;
-function argsFor(argv){const args={};for(let i=0;i<argv.length;i++){const key=argv[i];if(!key.startsWith('--'))throw new Error('Unexpected argument: '+key);if(['--apply','--help'].includes(key))args[key.slice(2)]=true;else{if(!argv[i+1]||argv[i+1].startsWith('--'))throw new Error('Missing argument for '+key);args[key.slice(2)]=argv[++i];}}const allowed=['apply','help','project','csv','out','cache','today','acquisition-from','acquisition-to','revision','transport','apply-plan','expect-plan-id','verify-run'];for(const k of Object.keys(args))if(!allowed.includes(k))throw new Error('Unknown option: '+k);return args;}
+function argsFor(argv){const args={};for(let i=0;i<argv.length;i++){const key=argv[i];if(!key.startsWith('--'))throw new Error('Unexpected argument: '+key);if(['--apply','--help'].includes(key))args[key.slice(2)]=true;else{if(!argv[i+1]||argv[i+1].startsWith('--'))throw new Error('Missing argument for '+key);args[key.slice(2)]=argv[++i];}}const allowed=['apply','help','project','csv','out','cache','today','acquisition-from','acquisition-to','revision','transport','hold-keys','apply-plan','expect-plan-id','verify-run'];for(const k of Object.keys(args))if(!allowed.includes(k))throw new Error('Unknown option: '+k);return args;}
 async function write(out,name,value){await fs.writeFile(path.join(out,name),JSON.stringify(value,null,2));}
 const sourceKey = plan => hash({projectId:plan.projectId,sourceHash:plan.sourceHash,profile:plan.profile,parserHash:plan.parserHash});
 async function readOptional(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}}
@@ -90,7 +91,9 @@ export async function execute({transport,args,api,parserHash,out,cacheDir}){
     const result=api.processTotalCrmDinamicaBI(matrix,snapshot.rows.activities.map(x=>api.mapSqlToActivity(x.data)),api.buildRentHistoryIndex(snapshot.rows.rentabilizacao_activities.map(x=>x.data)),exactRentJourneys(api,cards));
     if(!result.blocks.some(b=>b.detected)||!result.metrics.length)throw new Error('No valid CRM blocks found');
     const held=heldDispatchIndex(api,await heldRestoreDispatches(transport));
-    const prepared=buildPlan(api,result,snapshot,{projectId,sourceHash,sourceName:path.basename(args.csv),parserHash,profile,held});
+    const operatorHolds=args['hold-keys']?JSON.parse(await fs.readFile(path.resolve(args['hold-keys']),'utf8')):[];
+    if(!Array.isArray(operatorHolds))throw new Error('--hold-keys must be a JSON array of {key,reason}');
+    const prepared=buildPlan(api,result,snapshot,{projectId,sourceHash,sourceName:path.basename(args.csv),parserHash,profile,held,operatorHolds});
     ({plan,summary}=prepared);summary.blockRows=summary.sourceRows;summary.sourceRows=matrix.length;summary.physicalRows=matrix.length;
     await write(out,'plan.json',plan);await write(out,'summary.json',summary);await write(out,'pending.json',prepared.pending);await write(out,'excluded.json',prepared.excluded);
     await write(out,'source-audit.json',{sha256:sourceHash,physicalRows:matrix.length,blocks:result.blocks,insights:result.insights,warnings:result.warnings});

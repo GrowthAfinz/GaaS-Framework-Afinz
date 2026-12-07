@@ -12,7 +12,11 @@ export function heldDispatchIndex(runtime,rows=[]) {
   for(const d of rows){const sig=runtime.buildDispatchSignature(d.activityName,d.channel,d.date);keys.add(JSON.stringify([runtime.acquisitionJourneyIdentity(d.journey),sig]));loose.add(sig);}
   return {keys,loose,size:rows.length};
 }
-export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceName,parserHash,profile,held}) {
+// operatorHolds: [{key,reason}] chosen by the operator after review; each key must exist in the source.
+export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceName,parserHash,profile,held,operatorHolds=[]}) {
+  const holds=new Map();
+  for(const h of operatorHolds){if(!h||typeof h.key!=='string'||typeof h.reason!=='string'||!h.reason.trim()||holds.has(h.key))throw new Error('Invalid operator hold');holds.set(h.key,h.reason.trim());}
+  const usedHolds=new Set();
   if(!projectId)throw new Error('Plan requires the target project');
   const byId = new Map(snapshot.rows.activities.map(x=>[x.data.id,x]));
   const signatures = new Map();
@@ -27,6 +31,7 @@ export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceNa
     if(c.domain==='aquisicao'&&(c.date<profile.acquisitionFrom||c.date>profile.acquisitionTo)){excluded.push({...brief(c),reason:'outside_acquisition_period'});continue;}
     if(['duplicate','ignored'].includes(c.status)){unchanged.push({...brief(c),reason:c.status});continue;}
     const hold=(reason,details)=>pending.push({...brief(c),reason,details});
+    if(holds.has(c.key)){usedHolds.add(c.key);hold('operator_hold',holds.get(c.key));continue;}
     if(c.status!=='ready'||c.auditRequired){hold(c.conflictReason||c.fieldToReview||c.status);continue;}
     if(groupCounts.get(logical(c))>1){hold('duplicate_source_identity');continue;}
     if(!c.journey||!c.activityName||!validDate(c.date)||!['WhatsApp','E-mail','SMS','Push','ECRED-API'].includes(c.channel)){hold('invalid_identity');continue;}
@@ -55,7 +60,9 @@ export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceNa
     if(Object.keys(payload).some(key=>!columns.has(key)))throw new Error('Payload does not match live schema');
     changes.push({...brief(c),table,operation:before?'update':'insert',targetId:before?.id??uuid([sourceHash,logical(c)]),expectedHash:existing?.fingerprint??null,payload,governance});
   }
-  const plan={version:VERSION,projectId,sourceHash,sourceName,parserHash,profile,contract:{databaseId:snapshot.metadata.databaseId,schemaHash:snapshot.metadata.schemaHash,rpcHash:snapshot.metadata.rpcHash,triggerHash:snapshot.metadata.triggerHash,mappingHash:snapshot.metadata.mappingHash},snapshot:Object.fromEntries(Object.entries(snapshot.metadata.tables).map(([t,s])=>[t,{count:s.count,hash:s.hash}])),changes};
+  const unknown=[...holds.keys()].filter(k=>!usedHolds.has(k));
+  if(unknown.length)throw new Error('Operator hold does not match a source candidate: '+unknown.join(', '));
+  const plan={version:VERSION,projectId,sourceHash,sourceName,parserHash,profile,...(holds.size?{operatorHolds:[...holds].map(([key,reason])=>({key,reason})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0)}:{}),contract:{databaseId:snapshot.metadata.databaseId,schemaHash:snapshot.metadata.schemaHash,rpcHash:snapshot.metadata.rpcHash,triggerHash:snapshot.metadata.triggerHash,mappingHash:snapshot.metadata.mappingHash},snapshot:Object.fromEntries(Object.entries(snapshot.metadata.tables).map(([t,s])=>[t,{count:s.count,hash:s.hash}])),changes};
   plan.planId=hash(plan);plan.runId=uuid(plan.planId);
   const summary={projectId,planId:plan.planId,runId:plan.runId,sourceHash,profile,sourceRows:result.importedRows,metrics:result.metrics?.length??result.candidates.length,candidates:changes.length,applied:0,selected:changes.length,domains:Object.fromEntries(['aquisicao','rentabilizacao'].map(d=>[d,{new:changes.filter(c=>c.domain===d&&c.operation==='insert').length,updates:changes.filter(c=>c.domain===d&&c.operation==='update').length}])),pending:pending.length,pendingReasons:Object.fromEntries([...new Set(pending.map(c=>c.reason))].map(r=>[r,pending.filter(c=>c.reason===r).length])),unchanged:unchanged.length,excluded:excluded.length,warnings:result.warnings,downloads:snapshot.downloads};
   return {plan,summary,pending,excluded,unchanged};
