@@ -12,6 +12,10 @@ export type CalendarRound = {
   themeReady: boolean;
 };
 
+const inGroup = (row: Row, group: Group) => group === 'GENERICO' || row.GRUPO === group;
+const completeOffer = (row: Row) => [row.MARCA, row.FOTO, row.VALOR, row.LINK].every(filled);
+const brandKey = (brand: string) => brand.trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 function validOn(row: Row, date: string) {
   return isTrue(row.ATIVA) && (row.INICIO ? !!isoDate(row.INICIO) && isoDate(row.INICIO) <= date : true)
     && (row.FIM ? !!isoDate(row.FIM) && isoDate(row.FIM) >= date : true);
@@ -20,7 +24,7 @@ function validOn(row: Row, date: string) {
 export function buildVitrineCalendar(history: Position[], briefing: Row[], today: string) {
   const rounds = new Map<string, CalendarRound>();
   const lastAppearance = new Map<string, string>();
-  const offers = briefing.filter(row => row.TIPO === 'OFERTA' && [row.MARCA, row.FOTO, row.VALOR, row.LINK].every(filled));
+  const offers = briefing.filter(row => row.TIPO === 'OFERTA' && completeOffer(row));
   const themes = briefing.filter(row => row.TIPO === 'TEMA' && isShoppingTheme(row.VERSAO ?? ''));
   const register = (positions: Position[], date: string) => {
     for (const p of positions) {
@@ -65,9 +69,9 @@ function rankGroup(group: Group, offers: Row[], lastAppearance: Map<string, stri
     || (isoDate(a.FIM) || '2099-12-31').localeCompare(isoDate(b.FIM) || '2099-12-31')
     || a.ID.localeCompare(b.ID, 'en', { sensitivity: 'base' });
 
-  const ranked = offers.filter(row => group === 'GENERICO' || row.GRUPO === group).sort(compare);
+  const ranked = offers.filter(row => inGroup(row, group)).sort(compare);
   for (const row of ranked) {
-    const brand = row.MARCA.trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const brand = brandKey(row.MARCA);
     if (!brands.has(brand)) brands.set(brand, row);
   }
   const versao = THEME + '_' + date.replace(/-/g, '');
@@ -76,4 +80,48 @@ function rankGroup(group: Group, offers: Row[], lastAppearance: Map<string, stri
     ativa: 'True', motivo: group === 'GENERICO' ? 'COMPLETAR' : 'GRUPO',
     dtRodada: date, versaoTema: THEME,
   }));
+}
+
+export function getVitrineMetrics(rounds: ReadonlyMap<string, CalendarRound>, briefing: Row[], group: Group, date: string) {
+  const dates = [...rounds.keys()].sort();
+  const index = dates.indexOf(date);
+  const previous = dates[index - 1];
+  const next = dates[index + 1];
+  const catalog = briefing.filter(row => row.TIPO === 'OFERTA' && inGroup(row, group));
+  const eligible = catalog.filter(completeOffer);
+  const valid = eligible.filter(row => validOn(row, date));
+  const countBrands = (rows: Row[]) => new Set(rows.map(row => brandKey(row.MARCA))).size;
+  const expirations = valid.map(row => isoDate(row.FIM)).filter(Boolean).sort();
+  const expiry = expirations[0];
+  const byId = new Map(briefing.map(row => [row.ID, row]));
+  const top = (day?: string) => (day ? rounds.get(day)?.positions ?? [] : [])
+    .filter(p => p.grupo === group && p.posicao <= 3);
+  const topByBrand = (day?: string) => new Map(top(day).flatMap(p => {
+    const row = byId.get(p.ofertaId);
+    return row && filled(row.MARCA) ? [[brandKey(row.MARCA), row] as const] : [];
+  }));
+  const current = topByBrand(date);
+  const prior = topByBrand(previous);
+  const repeated = [...current].flatMap(([key, row]) => {
+    const priorOffer = prior.get(key);
+    return priorOffer ? [{ brand: row.MARCA, sameOffer: priorOffer.ID === row.ID }] : [];
+  });
+  const future = dates.slice(index + 1);
+  const nextMatch = current.size === 3 ? future.findIndex(day => {
+    const candidate = topByBrand(day);
+    return candidate.size === 3 && [...current.keys()].every(brand => candidate.has(brand));
+  }) : -1;
+  return {
+    catalog: catalog.length,
+    valid: valid.length,
+    brands: countBrands(valid),
+    expiry,
+    expiryCount: expirations.filter(day => day === expiry).length,
+    next,
+    shortage: future.find(day => countBrands(eligible.filter(row => validOn(row, day))) < 3),
+    repeatComparable: top(date).length > 0 && current.size === top(date).length && top(previous).length > 0 && prior.size === top(previous).length,
+    repeated,
+    returnIn: nextMatch < 0 ? undefined : { date: future[nextMatch], rounds: nextMatch + 1 },
+    hasTrio: current.size === 3,
+  };
 }

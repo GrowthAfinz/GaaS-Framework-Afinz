@@ -104,6 +104,11 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
   const dates = events.map(event => event.date).sort();
   const coverage = lpReady && dates.length ? `GA4 de ${br(dates[0])} a ${br(dates[dates.length - 1])}` : 'GA4 sem dados disponíveis';
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
+  const queueRef = useRef<HTMLElement | null>(null);
+  const openQueue = (group: string) => {
+    setExpandedGroup(group);
+    if (expandedGroup === group) queueRef.current?.scrollIntoView({ block: 'start' });
+  };
   const [snapId, setSnapId] = useState(DATA.positions[DATA.positions.length - 1].id);
   const snap = DATA.positions.find((s) => s.id === snapId)!;
   const versions = versionsOf(snap);
@@ -115,7 +120,7 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
   const fins = [...new Set(positions.map((p) => isoDate(LATEST.get(p.ofertaId)?.FIM)).filter(Boolean))];
   return (
     <div className="space-y-5">
-      <VitrineCalendar onOpen={setOffer} />
+      <VitrineCalendar onOpen={setOffer} onQueue={openQueue} />
       <p className="text-xs text-slate-600">Seleções registradas no SFMC · briefing de {br(latestBriefing.fileDate)}</p>
       <div className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <Select label="Fonte SFMC" value={snapId} onChange={setSnapId} options={DATA.positions.map((s) => ({ value: s.id, label: `${br(s.fileDate)} · ${s.rows.length} linhas` }))} />
@@ -168,7 +173,7 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
           );
         })}
       </div>
-      {expandedGroup && <section key={`${expandedGroup}:${snap.id}:${v}`} className="space-y-4 rounded-xl border border-cyan-200 bg-white p-4" ref={node => node?.scrollIntoView({ block: 'start' })}>
+      {expandedGroup && <section key={`${expandedGroup}:${snap.id}:${v}`} className="space-y-4 rounded-xl border border-cyan-200 bg-white p-4" ref={node => { queueRef.current = node; node?.scrollIntoView({ block: 'start' }); }}>
         <div className="flex items-center justify-between"><h2 className="text-lg font-bold">{GROUP_LABEL[expandedGroup]}</h2><button className="text-sm font-bold text-cyan-800" onClick={() => setExpandedGroup(null)}>Fechar detalhes</button></div>
         <Rotation onOpen={setOffer} fixedGroup={expandedGroup} reference={v} source={snap} clicks={clicks} coverage={coverage} />
         <details className="rounded-xl border border-slate-200 p-4">
