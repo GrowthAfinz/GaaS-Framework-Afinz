@@ -59,6 +59,20 @@ test('an insert for a dispatch still held by a snapshot restore is held, never g
     assert.deepEqual(p.plan.changes.map(c=>c.activityName),['afz_free']);
   }finally{await f.close();}
 });
+test('operator holds keep reviewed candidates pending, are recorded in the plan and must match the source',async()=>{
+  const f=await fixture();try{
+    const snapshot=await loadSnapshot(f.transport,f.cache,P);
+    const opts={projectId:P,sourceHash:hash('fixture'),sourceName:'fixture.csv',parserHash:hash('runtime'),profile:profileFor(api,{today:'2026-11-24'})};
+    const candidates=[base,{...base,key:'free',activityName:'afz_free'}];
+    const p=buildPlan(api,{candidates,importedRows:2,warnings:[]},snapshot,{...opts,operatorHolds:[{key:'test',reason:'mesmo disparo em jornada renomeada'}]});
+    assert.deepEqual(p.pending.map(x=>[x.key,x.reason,x.details]),[['test','operator_hold','mesmo disparo em jornada renomeada']]);
+    assert.deepEqual(p.plan.changes.map(c=>c.key),['free']);
+    assert.deepEqual(p.plan.operatorHolds,[{key:'test',reason:'mesmo disparo em jornada renomeada'}]);
+    assert.notEqual(p.plan.planId,buildPlan(api,{candidates,importedRows:2,warnings:[]},snapshot,opts).plan.planId);
+    assert.throws(()=>buildPlan(api,{candidates,importedRows:2,warnings:[]},snapshot,{...opts,operatorHolds:[{key:'typo',reason:'x'}]}),/does not match/);
+    assert.throws(()=>buildPlan(api,{candidates,importedRows:2,warnings:[]},snapshot,{...opts,operatorHolds:[{key:'test'}]}),/Invalid operator hold/);
+  }finally{await f.close();}
+});
 test('transaction applies, records before/after and is idempotent; later changes block replay',async()=>{
   const f=await fixture();try{
     const p=await prepare(f,[base]);const h=await stage(f,p);const sql=applySql(p.plan,h);const receipt=(await f.transport.query(sql))[0];assertVerified(receipt,1);

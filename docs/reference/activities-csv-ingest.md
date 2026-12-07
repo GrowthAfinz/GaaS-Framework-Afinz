@@ -208,6 +208,13 @@ Dinâmica BI lê as linhas ainda seguradas: uma inclusão de Aquisição para um
 pendência (`restore_held_dispatch`, ou `restore_held_other_journey` quando muda só a jornada)
 em vez de ganhar um ID novo.
 
+### Pendências escolhidas pelo operador
+
+Depois de revisar uma simulação, `--hold-keys <arquivo.json>` (lista de `{key, reason}`, com a
+`key` do candidato) mantém esses candidatos como pendência `operator_hold` com o motivo dado. As
+chaves ficam gravadas no plano (entram no `planId`), e uma chave que não existe na fonte derruba o
+plano, para que um erro de digitação não passe calado.
+
 ## Verificação do executor
 
 ```powershell
