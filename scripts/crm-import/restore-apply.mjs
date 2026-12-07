@@ -99,7 +99,7 @@ export async function planRestore({ transport, projectId, sourceProject, snapsho
   return summary;
 }
 
-async function readPlan(out) {
+export async function readPlan(out) {
   const plan = JSON.parse(await fs.readFile(path.join(out, 'restore-apply-plan.json'), 'utf8'));
   const decisions = JSON.parse(await fs.readFile(path.join(out, 'restore-decisions.json'), 'utf8'));
   const { planId, runId, ...rest } = plan;
