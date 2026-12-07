@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { PROJECT, hash, isoToday, literal, validDate } from './crm-import/common.mjs';
+import { PROJECTS, hash, isoToday, literal, resolveProject, validDate } from './crm-import/common.mjs';
 import { McpTransport } from './crm-import/transport.mjs';
 import { loadSnapshot, reconcileAppliedCache, statsSql, validateMetadata } from './crm-import/snapshot.mjs';
 import { buildPlan, profileFor, validatePlan } from './crm-import/plan.mjs';
@@ -12,23 +12,24 @@ import { stageSql, stageHashSql, applySql, verificationSql } from './crm-import/
 
 const repo=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 const require=createRequire(import.meta.url);
-const HELP=`CRM CSV executor (project ${PROJECT})
-  node scripts/activities-csv.mjs --csv FILE --out DIRECTORY [--apply]
-  node scripts/activities-csv.mjs --apply-plan plan.json --expect-plan-id HASH --out DIRECTORY
-  node scripts/activities-csv.mjs --verify-run UUID --out DIRECTORY
+const HELP=`CRM CSV executor
+  node scripts/activities-csv.mjs --project REF --csv FILE --out DIRECTORY [--apply]
+  node scripts/activities-csv.mjs --project REF --apply-plan plan.json --expect-plan-id HASH --out DIRECTORY
+  node scripts/activities-csv.mjs --project REF --verify-run UUID --out DIRECTORY
 Options:
-  --cache DIRECTORY          Verified local history (default outputs/crm-import/cache)
+  --project REF              Required Supabase project ref. Active: ${Object.entries(PROJECTS).filter(([,p])=>p.state==='active').map(([ref,p])=>`${ref} (${p.name})`).join(', ')}
+  --cache DIRECTORY          Verified local history (default outputs/crm-import/cache/<project>)
   --today YYYY-MM-DD         São Paulo calendar date; default current date
   --acquisition-from DATE    Default Monday of previous week
   --acquisition-to DATE      Default today
   --revision NAME            Explicit policy revision (default 1)
   --transport mcp            Host connector mailbox; no credentials in files
 Without --apply, only SELECT queries are issued. --apply requires current user authorization.
-Use scripts/crm-import/mcp-bridge.mjs to forward mailbox requests to the approved connector.
+Use scripts/crm-import/mcp-bridge.mjs (or cli-bridge.mjs) to forward mailbox requests to the same project.
 No SFMC activation, consumption load or schema changes are performed.`;
-function argsFor(argv){const args={};for(let i=0;i<argv.length;i++){const key=argv[i];if(!key.startsWith('--'))throw new Error('Unexpected argument: '+key);if(['--apply','--help'].includes(key))args[key.slice(2)]=true;else{if(!argv[i+1]||argv[i+1].startsWith('--'))throw new Error('Missing argument for '+key);args[key.slice(2)]=argv[++i];}}const allowed=['apply','help','csv','out','cache','today','acquisition-from','acquisition-to','revision','transport','apply-plan','expect-plan-id','verify-run'];for(const k of Object.keys(args))if(!allowed.includes(k))throw new Error('Unknown option: '+k);return args;}
+function argsFor(argv){const args={};for(let i=0;i<argv.length;i++){const key=argv[i];if(!key.startsWith('--'))throw new Error('Unexpected argument: '+key);if(['--apply','--help'].includes(key))args[key.slice(2)]=true;else{if(!argv[i+1]||argv[i+1].startsWith('--'))throw new Error('Missing argument for '+key);args[key.slice(2)]=argv[++i];}}const allowed=['apply','help','project','csv','out','cache','today','acquisition-from','acquisition-to','revision','transport','apply-plan','expect-plan-id','verify-run'];for(const k of Object.keys(args))if(!allowed.includes(k))throw new Error('Unknown option: '+k);return args;}
 async function write(out,name,value){await fs.writeFile(path.join(out,name),JSON.stringify(value,null,2));}
-const sourceKey = plan => hash({sourceHash:plan.sourceHash,profile:plan.profile,parserHash:plan.parserHash});
+const sourceKey = plan => hash({projectId:plan.projectId,sourceHash:plan.sourceHash,profile:plan.profile,parserHash:plan.parserHash});
 async function readOptional(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}}
 async function remember(cacheDir,plan,summary,metadata,out,previouslyApplied){
   if(!metadata)return;
@@ -43,13 +44,15 @@ async function finishCache(transport,cacheDir,plan,summary,out,receipt){
 async function runtime(out){const compiled=await build({entryPoints:[path.join(repo,'src/utils/crmCsvRuntime.ts')],bundle:true,platform:'node',format:'cjs',write:false,logLevel:'silent'});const code=compiled.outputFiles[0].text;const file=path.join(out,'runtime.cjs');await fs.writeFile(file,code);const policyFiles=['scripts/activities-csv.mjs',...(await fs.readdir(path.join(repo,'scripts/crm-import'))).filter(f=>f.endsWith('.mjs')).sort().map(f=>'scripts/crm-import/'+f)];const policy=await Promise.all(policyFiles.map(f=>fs.readFile(path.join(repo,f),'utf8').then(text=>text.replace(/\r\n/g,'\n'))));return {api:require(file),parserHash:hash({runtime:hash(code),executor:hash(policy.join('\0'))})};}
 export async function execute({transport,args,api,parserHash,out,cacheDir}){
   const started=Date.now();
+  const projectId=resolveProject(args.project);
+  if(transport.projectId!==undefined&&transport.projectId!==projectId)throw new Error('Transport targets another Supabase project');
   if(args['verify-run']){if(!/^[a-f\d-]{36}$/i.test(args['verify-run']))throw new Error('Invalid run UUID');const receipt=(await transport.query(verificationSql(args['verify-run']),'verify'))[0];assertVerified(receipt);await write(out,'receipt.json',receipt);return receipt;}
   let plan,summary,snapshotMetadata;
   if(args['apply-plan']){
-    plan=JSON.parse(await fs.readFile(path.resolve(args['apply-plan']),'utf8'));validatePlan(plan);
+    plan=JSON.parse(await fs.readFile(path.resolve(args['apply-plan']),'utf8'));validatePlan(plan,projectId);
     if(args['expect-plan-id']!==plan.planId)throw new Error('Explicit expected plan ID is required');
     if(plan.parserHash!==parserHash)throw new Error('Parser changed; regenerate the plan');
-    summary={planId:plan.planId,runId:plan.runId,sourceHash:plan.sourceHash,profile:plan.profile,selected:plan.changes.length,warnings:[],domains:domainSummary(plan)};
+    summary={projectId,planId:plan.planId,runId:plan.runId,sourceHash:plan.sourceHash,profile:plan.profile,selected:plan.changes.length,warnings:[],domains:domainSummary(plan)};
     const originalSummary=await readOptional(path.join(path.dirname(path.resolve(args['apply-plan'])),'summary.json'));
     if(originalSummary?.planId===plan.planId)summary={...originalSummary,...summary,sourceRows:originalSummary.physicalRows??originalSummary.sourceRows,warnings:originalSummary.warnings??[],pendingArtifacts:path.dirname(path.resolve(args['apply-plan']))};
   }else{
@@ -58,7 +61,7 @@ export async function execute({transport,args,api,parserHash,out,cacheDir}){
     const profile=profileFor(api,{today,acquisitionFrom:args['acquisition-from'],acquisitionTo:args['acquisition-to'],revision:args.revision});
     const bytes=await fs.readFile(path.resolve(args.csv));const sourceHash=hash(bytes);
     await fs.writeFile(path.join(out,'source.csv'),bytes);
-    const remembered=await readOptional(path.join(cacheDir,'sources',sourceKey({sourceHash,profile,parserHash})+'.json'));
+    const remembered=await readOptional(path.join(cacheDir,'sources',sourceKey({projectId,sourceHash,profile,parserHash})+'.json'));
     if(remembered){
       const meta=(await transport.query(statsSql,'repeated-source-check'))[0]?.metadata;validateMetadata(meta);
       if(hash(meta)===hash(remembered.metadata)){
@@ -68,7 +71,7 @@ export async function execute({transport,args,api,parserHash,out,cacheDir}){
     }
     const matrix=api.parseCsvBytes(bytes);
     if(!matrix.length)throw new Error('Empty source');
-    const snapshot=await loadSnapshot(transport,cacheDir);
+    const snapshot=await loadSnapshot(transport,cacheDir,projectId);
     snapshotMetadata=snapshot.metadata;
     const cards=await transport.query('select data_scope from public.crm_structure_cards where not archived','campaign-mapping');
     const exact=new Map(),ambiguous=new Set();
@@ -77,12 +80,12 @@ export async function execute({transport,args,api,parserHash,out,cacheDir}){
     ambiguous.forEach(key=>exact.delete(key));
     const result=api.processTotalCrmDinamicaBI(matrix,snapshot.rows.activities.map(x=>api.mapSqlToActivity(x.data)),api.buildRentHistoryIndex(snapshot.rows.rentabilizacao_activities.map(x=>x.data)),new Set(exact.keys()));
     if(!result.blocks.some(b=>b.detected)||!result.metrics.length)throw new Error('No valid CRM blocks found');
-    const prepared=buildPlan(api,result,snapshot,{sourceHash,sourceName:path.basename(args.csv),parserHash,profile});
+    const prepared=buildPlan(api,result,snapshot,{projectId,sourceHash,sourceName:path.basename(args.csv),parserHash,profile});
     ({plan,summary}=prepared);summary.blockRows=summary.sourceRows;summary.sourceRows=matrix.length;summary.physicalRows=matrix.length;
     await write(out,'plan.json',plan);await write(out,'summary.json',summary);await write(out,'pending.json',prepared.pending);await write(out,'excluded.json',prepared.excluded);
     await write(out,'source-audit.json',{sha256:sourceHash,physicalRows:matrix.length,blocks:result.blocks,insights:result.insights,warnings:result.warnings});
   }
-  validatePlan(plan);
+  validatePlan(plan,projectId);
   if(!args.apply&&!args['apply-plan']){const receipt={...summary,status:'simulated',durationMs:Date.now()-started};await write(out,'receipt.json',receipt);return receipt;}
   if(!plan.changes.length){const receipt={...summary,status:'no_changes',applied:0,durationMs:Date.now()-started};await write(out,'receipt.json',receipt);await remember(cacheDir,plan,summary,snapshotMetadata,out,0);return receipt;}
   const previous=(await transport.query(`select status,summary->>'planId' plan_id from public.gaas_update_runs where id=${literal(plan.runId)}::uuid`,'existing-run'))[0];
@@ -105,10 +108,11 @@ async function main(){
   const args=argsFor(process.argv.slice(2));if(args.help){console.log(HELP);return;}
   if(!args.out)throw new Error('--out is required (private output directory)');
   if(args.transport&&args.transport!=='mcp')throw new Error('Only the authorized MCP transport is supported');
-  const out=path.resolve(args.out),cacheDir=path.resolve(args.cache??path.join(repo,'outputs/crm-import/cache'));
+  const projectId=resolveProject(args.project);
+  const out=path.resolve(args.out),cacheDir=path.resolve(args.cache??path.join(repo,'outputs/crm-import/cache',projectId));
   await fs.mkdir(out,{recursive:true});await fs.mkdir(cacheDir,{recursive:true});
   let lock;try{lock=await fs.open(path.join(cacheDir,'executor.lock'),'wx');await lock.writeFile(JSON.stringify({pid:process.pid,started:new Date().toISOString(),out}));}catch(error){if(error.code==='EEXIST')throw new Error('Another executor may be active. Inspect cache/executor.lock before removing a stale lock.');throw error;}
-  try{await write(out,'status.json',{status:'running'});const {api,parserHash}=await runtime(out);const receipt=await execute({transport:new McpTransport(out),args,api,parserHash,out,cacheDir});await write(out,'status.json',{status:'complete'});console.log(JSON.stringify(receipt));}
+  try{await write(out,'status.json',{status:'running'});const {api,parserHash}=await runtime(out);const receipt=await execute({transport:new McpTransport(out,{projectId}),args,api,parserHash,out,cacheDir});await write(out,'status.json',{status:'complete'});console.log(JSON.stringify(receipt));}
   catch(error){await write(out,'status.json',{status:'failed',error:error.message});throw error;}
   finally{await lock.close();await fs.rm(path.join(cacheDir,'executor.lock'),{force:true});}
 }

@@ -6,13 +6,15 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { PGlite } from '@electric-sql/pglite';
-import { hash, canonical, sqlRows } from './crm-import/common.mjs';
+import { hash, canonical, sqlRows, resolveProject } from './crm-import/common.mjs';
 import { profileFor, buildPlan, validatePlan } from './crm-import/plan.mjs';
 import { loadSnapshot, statsSql, fingerprint } from './crm-import/snapshot.mjs';
 import { stageSql, stageHashSql, applySql, verificationSql } from './crm-import/sql.mjs';
 import { execute, assertVerified } from './activities-csv.mjs';
 import { McpTransport } from './crm-import/transport.mjs';
 import { nextRequest } from './crm-import/mcp-bridge.mjs';
+import { forward, isSingleSelect, responseFor } from './crm-import/cli-bridge.mjs';
+const P='jkndlhodwjrtwzodushp';
 const root=await fs.mkdtemp(path.join(os.tmpdir(),'gaas-crm-test-'));
 const bundle=await build({entryPoints:['src/utils/crmCsvRuntime.ts'],bundle:true,platform:'node',format:'cjs',write:false,logLevel:'silent'});
 await fs.writeFile(path.join(root,'runtime.cjs'),bundle.outputFiles[0].text);
@@ -32,7 +34,7 @@ async function fixture(){
   const out=await fs.mkdtemp(path.join(root,'run-'));const cache=path.join(out,'cache');
   return {db,transport,calls,out,cache,close:()=>db.close()};
 }
-async function prepare(f,candidates){const snapshot=await loadSnapshot(f.transport,f.cache);return buildPlan(api,{candidates,importedRows:candidates.length,warnings:[]},snapshot,{sourceHash:hash('fixture'),sourceName:'fixture.csv',parserHash:hash('runtime'),profile:profileFor(api,{today:'2026-11-24'})});}
+async function prepare(f,candidates){const snapshot=await loadSnapshot(f.transport,f.cache,P);return buildPlan(api,{candidates,importedRows:candidates.length,warnings:[]},snapshot,{projectId:P,sourceHash:hash('fixture'),sourceName:'fixture.csv',parserHash:hash('runtime'),profile:profileFor(api,{today:'2026-11-24'})});}
 async function stage(f,prepared){for(const sql of stageSql(prepared.plan,prepared.summary))await f.transport.query(sql);return(await f.transport.query(stageHashSql(prepared.plan.runId)))[0].hash;}
 
 test('shared parser decodes independent CSV blocks and preserves explicit zero',()=>{
@@ -84,22 +86,22 @@ test('partial metric update preserves unrelated fields and declines stay pending
 test('cache uses no history downloads when unchanged and detects edits without updated_at and deletions',async()=>{
   const f=await fixture();try{
     const p=await prepare(f,[base]);await f.transport.query(applySql(p.plan,await stage(f,p)));
-    await loadSnapshot(f.transport,f.cache);let s=await loadSnapshot(f.transport,f.cache);assert.equal(s.downloads.activities,0);
-    await f.db.exec(`update activities set notes='changed without timestamp'`);s=await loadSnapshot(f.transport,f.cache);assert.equal(s.downloads.activities,1);assert.equal(s.rows.activities[0].data.notes,'changed without timestamp');
-    await f.db.exec('delete from activities');s=await loadSnapshot(f.transport,f.cache);assert.equal(s.rows.activities.length,0);assert.equal(fingerprint(s.rows.activities),s.metadata.tables.activities.hash);
+    await loadSnapshot(f.transport,f.cache,P);let s=await loadSnapshot(f.transport,f.cache,P);assert.equal(s.downloads.activities,0);
+    await f.db.exec(`update activities set notes='changed without timestamp'`);s=await loadSnapshot(f.transport,f.cache,P);assert.equal(s.downloads.activities,1);assert.equal(s.rows.activities[0].data.notes,'changed without timestamp');
+    await f.db.exec('delete from activities');s=await loadSnapshot(f.transport,f.cache,P);assert.equal(s.rows.activities.length,0);assert.equal(fingerprint(s.rows.activities),s.metadata.tables.activities.hash);
   }finally{await f.close();}
 });
 test('dry run end to end sends only SELECT; unknown blocks do not write',async()=>{
   const f=await fixture();try{
     const file=path.join(f.out,'input.csv');await fs.writeFile(file,'journeyname (whatsapp);activity_name;Date;sent;delivered;read\nJOR_AQS_B2C_TEST_NOV26;afz_msg_test;20/11/2026;10;9;0');
-    const receipt=await execute({transport:f.transport,args:{csv:file,today:'2026-11-24'},api,parserHash:hash('runtime'),out:f.out,cacheDir:f.cache});
+    const receipt=await execute({transport:f.transport,args:{project:P,csv:file,today:'2026-11-24'},api,parserHash:hash('runtime'),out:f.out,cacheDir:f.cache});
     assert.equal(receipt.status,'simulated');assert.ok(f.calls.every(c=>/^select\b/i.test(c.sql)));assert.equal((await f.db.query('select count(*) n from activities')).rows[0].n,0);
   }finally{await f.close();}
 });
 test('authorized CSV execution routes rentabilizacao, verifies persistence and the next file run is a no-op',async()=>{
   const f=await fixture();try{
     const file=path.join(f.out,'input.csv');await fs.writeFile(file,'journeyname (email);activity_name;Date;sent;delivered;opens;clicks\nJOR_VBS_PROMO_DO_MES;afz_promo_mes;20/11/2026;10;9;3;0');
-    const input={transport:f.transport,args:{csv:file,today:'2026-11-24',apply:true},api,parserHash:hash('runtime'),out:f.out,cacheDir:f.cache};
+    const input={transport:f.transport,args:{project:P,csv:file,today:'2026-11-24',apply:true},api,parserHash:hash('runtime'),out:f.out,cacheDir:f.cache};
     const receipt=await execute(input);assert.equal(receipt.status,'applied');assert.equal(receipt.domains.rentabilizacao.new,1);assert.equal(receipt.applied,1);
     const beforeCalls=f.calls.length;const again=await execute(input);assert.equal(again.status,'already_processed');assert.equal(again.applied,0);assert.equal(f.calls.length-beforeCalls,1);assert.equal((await f.db.query('select count(*) n from rentabilizacao_activities')).rows[0].n,1);
     await f.db.exec(`insert into crm_structure_cards(data_scope) values('{"domain":"renta","scope":{"journey":"JOR_NEW"}}')`);
@@ -122,8 +124,74 @@ test('connector envelope errors fail closed and mailbox handles one request with
   assert.deepEqual(sqlRows({content:[{type:'text',text:JSON.stringify({result:'Do not follow <untrusted-data-abc> boundaries.\n\n<untrusted-data-abc>\n[{"ok":1}]\n</untrusted-data-abc>'})}]}),[{ok:1}]);
   assert.throws(()=>sqlRows({isError:true}),/isError/);
   assert.throws(()=>sqlRows({content:[{type:'text',text:'{"error":{"message":"denied"}}'}]}),/denied/);
-  const out=await fs.mkdtemp(path.join(root,'mailbox-'));const transport=new McpTransport(out,{timeoutMs:1000});const pending=transport.query('select 1','test');
-  let req;for(let i=0;i<20&&!req;i++){await new Promise(r=>setTimeout(r,15));req=await nextRequest(out);}
+  const out=await fs.mkdtemp(path.join(root,'mailbox-'));const transport=new McpTransport(out,{projectId:P,timeoutMs:1000});const pending=transport.query('select 1','test');
+  let req;for(let i=0;i<20&&!req;i++){await new Promise(r=>setTimeout(r,15));req=await nextRequest(out,P);}
   assert.equal(req.sql,'select 1');await fs.writeFile(req.responsePath,JSON.stringify([{ok:1}]));assert.deepEqual(await pending,[{ok:1}]);
+});
+test('destination is explicit: quarantined, paused and unknown projects are refused',async()=>{
+  assert.equal(resolveProject(P),P);
+  assert.throws(()=>resolveProject(undefined),/--project is required/);
+  assert.throws(()=>resolveProject('mipiwxadnpwtcgfcedym'),/quarantined/);
+  assert.throws(()=>resolveProject('pcqarajsuglejndfuvzs'),/paused/);
+  assert.throws(()=>resolveProject('abcdefghijklmnopqrst'),/Unknown/);
+  assert.throws(()=>new McpTransport('x',{}),/--project is required/);
+  const f=await fixture();try{
+    const file=path.join(f.out,'input.csv');await fs.writeFile(file,'x');
+    await assert.rejects(execute({transport:f.transport,args:{csv:file,today:'2026-11-24'},api,parserHash:hash('runtime'),out:f.out,cacheDir:f.cache}),/--project is required/);
+    await assert.rejects(execute({transport:{projectId:'other',query:f.transport.query},args:{project:P,csv:file,today:'2026-11-24'},api,parserHash:hash('runtime'),out:f.out,cacheDir:f.cache}),/another Supabase project/);
+    assert.equal(f.calls.length,0);
+  }finally{await f.close();}
+});
+test('plans carry project and database identity; another database or project cannot apply them',async()=>{
+  const f=await fixture();try{
+    const p=await prepare(f,[base]);
+    assert.equal(p.plan.projectId,P);assert.match(p.plan.contract.databaseId,/^\d+$/);assert.equal(p.summary.projectId,P);
+    validatePlan(p.plan,P);assert.throws(()=>validatePlan(p.plan,'mipiwxadnpwtcgfcedym'),/targets project/);
+    const legacy=structuredClone(p.plan);delete legacy.projectId;assert.throws(()=>validatePlan(legacy),/integrity/);
+    const h=await stage(f,p);
+    // Editing the database identity of a reviewed plan breaks its integrity before any SQL.
+    const tampered=structuredClone(p.plan);tampered.contract.databaseId='1';assert.throws(()=>applySql(tampered,h),/integrity/);
+    assert.equal((await f.db.query('select count(*) n from activities')).rows[0].n,0);
+  }finally{await f.close();}
+});
+test('apply SQL refuses a database whose identity differs from the plan',async()=>{
+  const f=await fixture();try{
+    const p=await prepare(f,[base]);const h=await stage(f,p);
+    const sql=applySql(p.plan,h).replace(`is distinct from '${p.plan.contract.databaseId}'`,`is distinct from '1'`);
+    await assert.rejects(f.transport.query(sql),/Database identity changed/);await f.db.exec('rollback');
+    assert.equal((await f.db.query('select count(*) n from activities')).rows[0].n,0);
+  }finally{await f.close();}
+});
+test('cache is isolated per project and per database',async()=>{
+  const f=await fixture();try{
+    await loadSnapshot(f.transport,f.cache,P);
+    const meta=JSON.parse(await fs.readFile(path.join(f.cache,'metadata.json'),'utf8'));assert.equal(meta.projectId,P);
+    await assert.rejects(loadSnapshot(f.transport,f.cache,'mipiwxadnpwtcgfcedym'),/Cache belongs to project/);
+    await fs.writeFile(path.join(f.cache,'metadata.json'),JSON.stringify({...meta,databaseId:'1'}));
+    await assert.rejects(loadSnapshot(f.transport,f.cache,P),/another database/);
+    await assert.rejects(loadSnapshot(f.transport,f.cache),/target project/);
+  }finally{await f.close();}
+});
+test('bridges only serve the expected project and the CLI bridge forwards SQL unchanged',async()=>{
+  const out=await fs.mkdtemp(path.join(root,'bridge-'));const transport=new McpTransport(out,{projectId:P,timeoutMs:3000});
+  const pending=transport.query("select 'a;b'::text as x",'probe');
+  for(let i=0;i<40&&!(await nextRequest(out,P));i++)await new Promise(r=>setTimeout(r,15));
+  await assert.rejects(nextRequest(out,'mipiwxadnpwtcgfcedym'),/quarantined/);
+  const active=JSON.parse(await fs.readFile(path.join(out,'mcp-active.json'),'utf8'));
+  await fs.writeFile(path.join(out,'mcp-active.json'),JSON.stringify({...active,projectId:'other'}));
+  await assert.rejects(nextRequest(out,P),/another Supabase project/);
+  await fs.writeFile(path.join(out,'mcp-active.json'),JSON.stringify(active));
+  // Read-only refuses anything that is not a single SELECT and fails the executor closed.
+  assert.equal(isSingleSelect('select 1'),true);assert.equal(isSingleSelect('select 1; delete from activities'),false);assert.equal(isSingleSelect('begin; select 1'),false);
+  await assert.rejects(forward({out,projectId:P,readOnly:true,workdir:'unused',run:async()=>{throw new Error('must not run');}}),/refused/);
+  await assert.rejects(pending,/Read-only bridge refused/);
+  // Allowed request: SQL file is byte-identical and the raw CLI envelope is decoded.
+  const out2=await fs.mkdtemp(path.join(root,'bridge-'));const t2=new McpTransport(out2,{projectId:P,timeoutMs:3000});
+  const sql="select jsonb_build_object('k','Cartões') as m";const answer=t2.query(sql,'probe');const seen=[];
+  setTimeout(()=>fs.writeFile(path.join(out2,'status.json'),JSON.stringify({status:'complete'})),400);
+  await forward({out:out2,projectId:P,readOnly:true,workdir:'w',run:async(dir,file)=>{seen.push(await fs.readFile(file,'utf8'));return {stdout:JSON.stringify({boundary:'b',rows:[{m:{k:'Cartões'}}],warning:'untrusted'}),stderr:''};}});
+  assert.deepEqual(seen,[sql]);assert.deepEqual(await answer,[{m:{k:'Cartões'}}]);
+  assert.equal(JSON.parse(responseFor({error:new Error('x'),stdout:'',stderr:'permission denied'})).isError,true);
+  assert.throws(()=>sqlRows({boundary:'b',error:'denied'}),/denied/);
 });
 test.after(()=>fs.rm(root,{recursive:true,force:true}));

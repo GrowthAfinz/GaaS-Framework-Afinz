@@ -1,7 +1,20 @@
 import { createHash } from 'node:crypto';
-export const PROJECT = 'mipiwxadnpwtcgfcedym';
 export const TABLES = ['activities', 'rentabilizacao_activities'];
-export const VERSION = 'crm-csv-v1';
+export const VERSION = 'crm-csv-v2';
+// Supabase projects the executor knows. Only 'active' targets accept queries.
+// The origin is quarantined (read-only investigation outside this executor).
+export const PROJECTS = Object.freeze({
+  jkndlhodwjrtwzodushp: Object.freeze({ name: 'GaaS Framework 2 (contingência)', state: 'active' }),
+  mipiwxadnpwtcgfcedym: Object.freeze({ name: 'GaaS Framework Afinz (origem)', state: 'quarantined' }),
+  pcqarajsuglejndfuvzs: Object.freeze({ name: 'Framework GaaS', state: 'paused' }),
+});
+export function resolveProject(value) {
+  if (typeof value !== 'string' || !/^[a-z]{20}$/.test(value)) throw new Error('--project is required: explicit Supabase project ref');
+  const known = PROJECTS[value];
+  if (!known) throw new Error('Unknown Supabase project: '+value);
+  if (known.state !== 'active') throw new Error(`Supabase project ${value} is ${known.state}; the executor does not query it`);
+  return value;
+}
 export const canonical = value => JSON.stringify(sort(value));
 function sort(value) {
   if (Array.isArray(value)) return value.map(sort);
@@ -19,6 +32,12 @@ export function validDate(value) {
 }
 export function sqlRows(response) {
   if (Array.isArray(response)) return response;
+  if (!response || typeof response !== 'object') throw new Error('Invalid SQL connector response');
+  // Supabase CLI (db query --output json): {boundary, rows, warning}.
+  if (!('content' in response) && typeof response.boundary === 'string') {
+    if (response.error || !Array.isArray(response.rows)) throw new Error(JSON.stringify(response));
+    return response.rows;
+  }
   if (response.isError || response.structuredContent?.error_code) throw new Error(JSON.stringify(response));
   const text = response.content?.find(c => c.type === 'text')?.text;
   let decoded;

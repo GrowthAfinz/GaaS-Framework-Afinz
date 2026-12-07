@@ -1,6 +1,6 @@
 import { jsonSql, literal, uuid } from './common.mjs';
 import { validatePlan } from './plan.mjs';
-import { schemaExpression, rpcExpression, triggerExpression, mappingExpression } from './snapshot.mjs';
+import { databaseIdExpression, schemaExpression, rpcExpression, triggerExpression, mappingExpression } from './snapshot.mjs';
 const q=literal;
 export function stageRows(plan) {
   validatePlan(plan);
@@ -34,6 +34,7 @@ do $crm_csv$
 declare c record;current_row jsonb;saved_row jsonb;payload jsonb;columns_sql text;exists_dispatch boolean;processed integer:=0;actual_hash text;
 begin
   perform pg_advisory_xact_lock(hashtext(${q(plan.runId)}));
+  if ${databaseIdExpression} is distinct from ${q(plan.contract.databaseId)} then raise exception 'Database identity changed: plan prepared for another database'; end if;
   if (select summary->>'planId' from public.gaas_update_runs where id=${run}) is distinct from ${q(plan.planId)} then raise exception 'Plan identity mismatch'; end if;
   if (select status from public.gaas_update_runs where id=${run})='applied' then
     for c in select * from public.gaas_update_candidates where run_id=${run} and status='applied' loop
