@@ -172,9 +172,20 @@ export const useFrameworkData = (): {
               console.warn('⚠️ Falha ao carregar rentabilizacao_activities:', rentabErr);
               return [];
             }),
-            dataService.fetchB2CMetrics(),
-            dataService.fetchPaidMedia(),
-            dataService.fetchGoals()
+            // Fontes de apoio não derrubam a carga de Aquisição: no backend de contingência
+            // algumas tabelas (mídia paga, por exemplo) ainda não foram restauradas.
+            dataService.fetchB2CMetrics().catch((b2cErr) => {
+              console.warn('⚠️ Falha ao carregar b2c_daily_metrics:', b2cErr);
+              return [];
+            }),
+            dataService.fetchPaidMedia().catch((paidErr) => {
+              console.warn('⚠️ Falha ao carregar paid_media_metrics:', paidErr);
+              return [];
+            }),
+            dataService.fetchGoals().catch((goalsErr) => {
+              console.warn('⚠️ Falha ao carregar goals:', goalsErr);
+              return [];
+            })
           ]);
 
           console.log(`✅ Dados Carregados: ${fetchedActivities.length} Atividades, ${fetchedRentab.length} Rentabilização, ${fetchedB2C.length} B2C, ${fetchedPaid.length} Media, ${fetchedGoals.length} Metas.`);
