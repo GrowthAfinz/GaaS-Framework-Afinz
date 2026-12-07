@@ -59,8 +59,10 @@ export const releaseHash = decisions => md5(decisions.filter(d => d.basis).map(d
 
 /** Held rows the Dinâmica BI matches when the history includes them. */
 export async function matchHeldWithBi({ api, matrix, rows, cards, exactRentJourneys, heldIds }) {
-  const result = api.processTotalCrmDinamicaBI(matrix, rows.activities.map(x => api.mapSqlToActivity(x.data)),
-    api.buildRentHistoryIndex(rows.rentabilizacao_activities.map(x => x.data)), exactRentJourneys(api, cards));
+  // The engine reads plain JavaScript numbers, as in the executor; exact number text is only for proofs.
+  const plain = data => JSON.parse(JSON.stringify(data));
+  const result = api.processTotalCrmDinamicaBI(matrix, rows.activities.map(x => api.mapSqlToActivity(plain(x.data))),
+    api.buildRentHistoryIndex(rows.rentabilizacao_activities.map(x => plain(x.data))), exactRentJourneys(api, cards));
   const matched = new Set();
   for (const c of result.candidates) { const id = c.matchedActivity?.raw?.id; if (id && heldIds.has(id)) matched.add(id); }
   return matched;
