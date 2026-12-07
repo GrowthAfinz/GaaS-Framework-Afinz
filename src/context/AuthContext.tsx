@@ -62,8 +62,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const getAuthRedirectUrl = (flow: 'recovery' | 'invite' | 'signin') => {
-        const baseUrl = getBaseAppUrl();
-        return `${baseUrl}#type=${flow}`;
+        const url = new URL(getBaseAppUrl());
+        url.searchParams.set('auth_flow', flow);
+        return url.toString();
     };
 
     const signInWithEmail = async (email: string) => {

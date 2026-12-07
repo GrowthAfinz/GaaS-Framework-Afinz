@@ -37,10 +37,11 @@ export const SetPasswordView: React.FC<{ onPasswordSet?: () => void }> = ({ onPa
       setSuccess(true);
 
       setTimeout(() => {
-        window.location.hash = '';
-        setTimeout(() => {
-          window.location.reload();
-        }, 100);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('auth_flow');
+        url.hash = '';
+        window.history.replaceState(window.history.state, '', url);
+        window.location.reload();
       }, 2000);
     } catch (err: any) {
       setError(err.message || 'Erro ao atualizar senha');
