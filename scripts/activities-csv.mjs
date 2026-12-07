@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { PROJECTS, hash, isoToday, literal, resolveProject, validDate } from './crm-import/common.mjs';
 import { McpTransport } from './crm-import/transport.mjs';
 import { loadSnapshot, reconcileAppliedCache, statsSql, validateMetadata } from './crm-import/snapshot.mjs';
-import { buildPlan, profileFor, validatePlan } from './crm-import/plan.mjs';
+import { buildPlan, heldDispatchIndex, profileFor, validatePlan } from './crm-import/plan.mjs';
 import { stageSql, stageHashSql, applySql, verificationSql } from './crm-import/sql.mjs';
 
 const repo=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
@@ -41,7 +41,20 @@ async function finishCache(transport,cacheDir,plan,summary,out,receipt){
   catch(error){receipt.cacheReconciled=false;receipt.cacheWarning='Data applied and verified; cache refresh deferred: '+error.message;}
   await write(out,'receipt.json',receipt);return receipt;
 }
-async function runtime(out){const compiled=await build({entryPoints:[path.join(repo,'src/utils/crmCsvRuntime.ts')],bundle:true,platform:'node',format:'cjs',write:false,logLevel:'silent'});const code=compiled.outputFiles[0].text;const file=path.join(out,'runtime.cjs');await fs.writeFile(file,code);const policyFiles=['scripts/activities-csv.mjs',...(await fs.readdir(path.join(repo,'scripts/crm-import'))).filter(f=>f.endsWith('.mjs')).sort().map(f=>'scripts/crm-import/'+f)];const policy=await Promise.all(policyFiles.map(f=>fs.readFile(path.join(repo,f),'utf8').then(text=>text.replace(/\r\n/g,'\n'))));return {api:require(file),parserHash:hash({runtime:hash(code),executor:hash(policy.join('\0'))})};}
+export async function runtime(out){const compiled=await build({entryPoints:[path.join(repo,'src/utils/crmCsvRuntime.ts')],bundle:true,platform:'node',format:'cjs',write:false,logLevel:'silent'});const code=compiled.outputFiles[0].text;const file=path.join(out,'runtime.cjs');await fs.writeFile(file,code);const policyFiles=['scripts/activities-csv.mjs',...(await fs.readdir(path.join(repo,'scripts/crm-import'))).filter(f=>f.endsWith('.mjs')).sort().map(f=>'scripts/crm-import/'+f)];const policy=await Promise.all(policyFiles.map(f=>fs.readFile(path.join(repo,f),'utf8').then(text=>text.replace(/\r\n/g,'\n'))));return {api:require(file),parserHash:hash({runtime:hash(code),executor:hash(policy.join('\0'))})};}
+// Same exact-journey eligibility used by loadImportCampaigns in the browser.
+export function exactRentJourneys(api,cards){
+  const exact=new Map(),ambiguous=new Set();
+  cards.forEach((c,index)=>{const s=c.data_scope;if(s?.domain!=='renta')return;for(const rule of [s.scope,...(s.any_of??[])]){if(!rule?.journey||Object.keys(rule).length!==1||(s.scope&&Object.keys(s.scope).some(k=>k!=='journey')))continue;const key=api.normalizeKey(rule.journey);if(exact.has(key)&&exact.get(key)!==index)ambiguous.add(key);exact.set(key,index);}});
+  ambiguous.forEach(key=>exact.delete(key));
+  return new Set(exact.keys());
+}
+// Acquisition rows still held by a snapshot restore (contingência): absent from activities, but real.
+async function heldRestoreDispatches(transport){
+  const present=(await transport.query(`select to_regclass('gaas_restore.rows') is not null as present`,'restore-held-check'))[0]?.present;
+  if(!present)return [];
+  return transport.query(`select r.payload->>'jornada' as journey,r.payload->>'Activity name / Taxonomia' as "activityName",r.payload->>'Canal' as channel,r.payload->>'Data de Disparo' as date from gaas_restore.rows r where r.target_table='activities' and r.decision='hold' and not exists(select 1 from public.activities a where a.id=r.record_id) order by r.record_id`,'restore-held');
+}
 export async function execute({transport,args,api,parserHash,out,cacheDir}){
   const started=Date.now();
   const projectId=resolveProject(args.project);
@@ -74,13 +87,10 @@ export async function execute({transport,args,api,parserHash,out,cacheDir}){
     const snapshot=await loadSnapshot(transport,cacheDir,projectId);
     snapshotMetadata=snapshot.metadata;
     const cards=await transport.query('select data_scope from public.crm_structure_cards where not archived','campaign-mapping');
-    const exact=new Map(),ambiguous=new Set();
-    // Same exact-journey eligibility used by loadImportCampaigns in the browser.
-    cards.forEach((c,index)=>{const s=c.data_scope;if(s?.domain!=='renta')return;for(const rule of [s.scope,...(s.any_of??[])]){if(!rule?.journey||Object.keys(rule).length!==1||(s.scope&&Object.keys(s.scope).some(k=>k!=='journey')))continue;const key=api.normalizeKey(rule.journey);if(exact.has(key)&&exact.get(key)!==index)ambiguous.add(key);exact.set(key,index);}});
-    ambiguous.forEach(key=>exact.delete(key));
-    const result=api.processTotalCrmDinamicaBI(matrix,snapshot.rows.activities.map(x=>api.mapSqlToActivity(x.data)),api.buildRentHistoryIndex(snapshot.rows.rentabilizacao_activities.map(x=>x.data)),new Set(exact.keys()));
+    const result=api.processTotalCrmDinamicaBI(matrix,snapshot.rows.activities.map(x=>api.mapSqlToActivity(x.data)),api.buildRentHistoryIndex(snapshot.rows.rentabilizacao_activities.map(x=>x.data)),exactRentJourneys(api,cards));
     if(!result.blocks.some(b=>b.detected)||!result.metrics.length)throw new Error('No valid CRM blocks found');
-    const prepared=buildPlan(api,result,snapshot,{projectId,sourceHash,sourceName:path.basename(args.csv),parserHash,profile});
+    const held=heldDispatchIndex(api,await heldRestoreDispatches(transport));
+    const prepared=buildPlan(api,result,snapshot,{projectId,sourceHash,sourceName:path.basename(args.csv),parserHash,profile,held});
     ({plan,summary}=prepared);summary.blockRows=summary.sourceRows;summary.sourceRows=matrix.length;summary.physicalRows=matrix.length;
     await write(out,'plan.json',plan);await write(out,'summary.json',summary);await write(out,'pending.json',prepared.pending);await write(out,'excluded.json',prepared.excluded);
     await write(out,'source-audit.json',{sha256:sourceHash,physicalRows:matrix.length,blocks:result.blocks,insights:result.insights,warnings:result.warnings});

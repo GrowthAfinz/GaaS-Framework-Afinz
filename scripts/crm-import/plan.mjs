@@ -5,7 +5,14 @@ export function profileFor(runtime, {today, acquisitionFrom, acquisitionTo, revi
   if(!validDate(today)||!validDate(profile.acquisitionFrom)||!validDate(profile.acquisitionTo)||profile.acquisitionFrom>profile.acquisitionTo)throw new Error('Invalid acquisition date range');
   return profile;
 }
-export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceName,parserHash,profile}) {
+// Held restore rows (gaas_restore) are dispatches that exist but are not in activities yet.
+// An insert for one of them would create a second ID for the same dispatch, so it is held.
+export function heldDispatchIndex(runtime,rows=[]) {
+  const keys=new Set(),loose=new Set();
+  for(const d of rows){const sig=runtime.buildDispatchSignature(d.activityName,d.channel,d.date);keys.add(JSON.stringify([runtime.acquisitionJourneyIdentity(d.journey),sig]));loose.add(sig);}
+  return {keys,loose,size:rows.length};
+}
+export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceName,parserHash,profile,held}) {
   if(!projectId)throw new Error('Plan requires the target project');
   const byId = new Map(snapshot.rows.activities.map(x=>[x.data.id,x]));
   const signatures = new Map();
@@ -32,6 +39,11 @@ export function buildPlan(runtime,result,snapshot,{projectId,sourceHash,sourceNa
     if(c.domain==='aquisicao')existing=byId.get(c.matchedActivity?.raw?.id);
     else{const matches=signatures.get(runtime.buildDispatchSignature(c.activityName,c.channel,c.date))??[];if(matches.length>1){hold('multiple_database_targets');continue;}existing=matches[0];}
     if(c.metricRefresh&&!existing){hold('missing_existing_target');continue;}
+    if(c.domain==='aquisicao'&&!existing&&held?.size){
+      const sig=runtime.buildDispatchSignature(c.activityName,c.channel,c.date);
+      if(held.keys.has(JSON.stringify([runtime.acquisitionJourneyIdentity(c.journey),sig]))){hold('restore_held_dispatch');continue;}
+      if(held.loose.has(sig)){hold('restore_held_other_journey');continue;}
+    }
     const before=existing?.data;
     const reductions=Object.entries(METRICS).filter(([k,f])=>c[k]!=null&&before?.[f]!=null&&Number(c[k])<Number(before[f])).map(([k,f])=>({field:f,before:before[f],after:c[k]}));
     if(reductions.length){hold('metric_reduction',reductions);continue;}

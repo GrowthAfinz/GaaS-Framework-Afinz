@@ -5,7 +5,7 @@ import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
 export const P = 'jkndlhodwjrtwzodushp', ORIGIN = 'mipiwxadnpwtcgfcedym';
-export const MIGRATIONS = ['20261207200000_lote1_activities_executor_contract.sql','20261207200100_lote1_activities_financial_contract.sql','20261207200200_lote1_rentabilizacao_activities.sql','20261207200300_lote1_gaas_update_audit.sql','20261207200400_lote1_import_playbook.sql','20261207200500_lote1_activities_numeric_precision.sql','20261207210000_lote1_restore_private.sql'];
+export const MIGRATIONS = ['20261207200000_lote1_activities_executor_contract.sql','20261207200100_lote1_activities_financial_contract.sql','20261207200200_lote1_rentabilizacao_activities.sql','20261207200300_lote1_gaas_update_audit.sql','20261207200400_lote1_import_playbook.sql','20261207200500_lote1_activities_numeric_precision.sql','20261207210000_lote1_restore_private.sql','20261207220000_lote1_restore_release.sql'];
 export const BASE = `
 create role anon; create role authenticated; create role service_role;
 create schema auth; create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;

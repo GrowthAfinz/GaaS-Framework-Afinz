@@ -181,6 +181,33 @@ segurados no esquema privado; template sem destino entra nulo com o original na 
 Reexecutar um run aplicado não grava nada. As telas de Aquisição mostram o aviso de histórico
 parcial enquanto a cobertura for parcial.
 
+### Liberação de linhas seguradas
+
+`scripts/crm-import/restore-release.mjs` devolve linhas seguradas para `activities` com o ID
+original, nos mesmos três modos (`plan` só leitura; `stage` e `apply` com `--authorized`):
+
+```powershell
+node scripts/crm-import/restore-release.mjs --mode plan --project <destino> --restore <saida-do-restore-apply> --snapshot <pasta-do-cache> --csv <dinamica-bi.csv> --out <pasta-privada>
+```
+
+Cada linha segurada precisa de uma base de prova:
+
+- `hash_reconstruido`: o cache perdeu só a escala dos números ("1.9060" virou 1.906; o CAC que o
+  Postgres divide com 16 ou mais casas virou um número curto). `restore-proof.mjs` reescreve o
+  texto numérico do jsonb e só aceita a variante cujo md5 é igual ao hash que o banco de origem
+  calculou. Valor diferente nunca é provado.
+- `par_bi_hash` / `par_bi`: num par ambíguo (o mesmo disparo gravado duas vezes na origem), sai só
+  a linha que a Dinâmica BI casa; a outra fica segurada como `duplicata_do_par`.
+- `bi_0712`: sem prova de hash, mas a Dinâmica BI confirma o disparo; a linha gravada tem de ser
+  igual ao payload segurado, e a BI atualiza as métricas depois.
+
+`gaas_restore.apply_release` grava numa transação: exige que cada linha esteja segurada no run,
+fora de `activities` e sem outro disparo vivo com a mesma identidade; suspende o trigger de CAC
+só durante a inserção; confere cada linha pela sua prova e atualiza a cobertura. O executor da
+Dinâmica BI lê as linhas ainda seguradas: uma inclusão de Aquisição para um desses disparos vira
+pendência (`restore_held_dispatch`, ou `restore_held_other_journey` quando muda só a jornada)
+em vez de ganhar um ID novo.
+
 ## Verificação do executor
 
 ```powershell

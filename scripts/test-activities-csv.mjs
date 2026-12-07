@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { PGlite } from '@electric-sql/pglite';
 import { hash, canonical, sqlRows, resolveProject } from './crm-import/common.mjs';
-import { profileFor, buildPlan, validatePlan } from './crm-import/plan.mjs';
+import { profileFor, buildPlan, heldDispatchIndex, validatePlan } from './crm-import/plan.mjs';
 import { loadSnapshot, statsSql, fingerprint } from './crm-import/snapshot.mjs';
 import { stageSql, stageHashSql, applySql, verificationSql } from './crm-import/sql.mjs';
 import { execute, assertVerified } from './activities-csv.mjs';
@@ -48,6 +48,15 @@ test('scope, ANC contract, metric declines and duplicated aliases are decided be
     const p=await prepare(f,[{...base,key:'old',date:'2026-10-01'},{...base,key:'anc',activityName:'anc',segmento:'Aprovados_nao_convertidos',subgrupo:'Abandonados D-21 A D>7'},{...base,key:'bad',activityName:'bad',segmento:'Negados',subgrupo:'Abandonados D-7'},{...base,key:'alias1',activityName:'alias',journey:'JOR_AQS_B2C_ALIAS_NOV26'},{...base,key:'alias2',activityName:'alias',journey:'JOR_AQUISICAO_B2C_ALIAS_NOV26'}]);
     assert.equal(p.plan.changes.length,1);assert.equal(p.plan.changes[0].payload.Subgrupos,'N/A');assert.equal(p.excluded.length,1);assert.equal(p.pending.length,3);
     validatePlan(p.plan);const changed=structuredClone(p.plan);changed.changes[0].payload['Base Total']=100;assert.throws(()=>validatePlan(changed),/integrity/);
+  }finally{await f.close();}
+});
+test('an insert for a dispatch still held by a snapshot restore is held, never given a new ID',async()=>{
+  const f=await fixture();try{
+    const snapshot=await loadSnapshot(f.transport,f.cache,P);
+    const held=heldDispatchIndex(api,[{journey:'JOR_AQUISICAO_B2C_TEST_NOV26',activityName:'AFZ_CAR_VIS_AQS_SMS_TEST',channel:'SMS',date:'2026-11-20T03:00:00+00:00'},{journey:'JOR_AQS_B2C_OUTRA_NOV26',activityName:'afz_other',channel:'SMS',date:'2026-11-21T03:00:00+00:00'}]);
+    const p=buildPlan(api,{candidates:[base,{...base,key:'other',activityName:'afz_other',date:'2026-11-21'},{...base,key:'free',activityName:'afz_free'}],importedRows:3,warnings:[]},snapshot,{projectId:P,sourceHash:hash('fixture'),sourceName:'fixture.csv',parserHash:hash('runtime'),profile:profileFor(api,{today:'2026-11-24'}),held});
+    assert.deepEqual(p.pending.map(x=>x.reason).sort(),['restore_held_dispatch','restore_held_other_journey']);
+    assert.deepEqual(p.plan.changes.map(c=>c.activityName),['afz_free']);
   }finally{await f.close();}
 });
 test('transaction applies, records before/after and is idempotent; later changes block replay',async()=>{
