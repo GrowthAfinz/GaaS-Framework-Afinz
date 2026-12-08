@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, KanbanSquare, Link2, PanelRightOpen, Plus, Send, X } from 'lucide-react';
 import {
-  FALLBACK_COLOR, WEEKDAYS, addDays, brDate, clusterByProject, dayResults, fmtInt, sortEntries, weekday,
+  dailyTopicColor, WEEKDAYS, addDays, brDate, clusterByProject, dayResults, fmtInt, sortEntries, weekday,
   type B2cDay, type CrmCell, type DailyEntry, type DailyFrente, type DailyPartner, type DailyPerson, type DailyProject, type DailyTag, type StaleInfo,
 } from './dailyModel';
 import { loadDispatches, type DailyInitiative, type DailyWork, type Dispatch } from './dailyService';
@@ -70,7 +70,7 @@ export function DailyDayModal(p: Props) {
   const sortedDisp = useMemo(() => (dispatches || []).slice().sort((a, b) => Number(focusCrm.has(b.partner)) - Number(focusCrm.has(a.partner))), [dispatches, focusCrm]);
   const shownDisp = allDispatches ? sortedDisp : sortedDisp.slice(0, 12);
   const dispCards = (dispatches || []).reduce((a, d) => a + d.cards, 0);
-  const color = (id: string) => p.frentes.get(p.projects.get(id)?.frente_key || '')?.color || FALLBACK_COLOR;
+  const color = dailyTopicColor;
   const isFuture = p.day > p.today;
   /** Cards (Tarefas) de cada projeto, com o progresso do checklist: o tópico do dia mostra onde o trabalho mora. */
   const cardsOf = (pid: string) => [...p.works.values()].filter(w => !w.parent_task_id && (w.project_ids || []).includes(pid) && !['concluida', 'cancelada'].includes(w.status))

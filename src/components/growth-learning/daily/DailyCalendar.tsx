@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import type React from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
-  FALLBACK_COLOR, MONTHS, RESULT_LINES, addDays, dayResultsAll, fmtInt, monthGrid, monthKey, projectsByDay, resultValue, weekday, weekdayCompare,
-  type B2cDay, type CrmCell, type DailyEntry, type DailyFrente, type DailyPartner, type DailyProject, type ResultValue,
+  dailyTopicColor, MONTHS, RESULT_LINES, addDays, dayResultsAll, fmtInt, monthGrid, monthKey, projectsByDay, resultValue, weekday, weekdayCompare,
+  type B2cDay, type CrmCell, type DailyEntry, type DailyPartner, type DailyProject, type ResultValue,
 } from './dailyModel';
 import { tint } from './DailyPopovers';
 
@@ -12,10 +12,11 @@ export type CalendarMode = 'topics' | 'results';
 export interface DayPin { day: string; projectId: string }
 interface Props {
   y: number; m: number; today: string; selected: string; entries: DailyEntry[];
-  projects: Map<string, DailyProject>; frentes: Map<string, DailyFrente>; partners: DailyPartner[]; partnerFilter: string[];
+  projects: Map<string, DailyProject>; partners: DailyPartner[]; partnerFilter: string[];
   b2c: Map<string, B2cDay>; crm: Map<string, CrmCell[]>; mode: CalendarMode; compact: boolean; hoverProject: string | null; pin: DayPin | null;
   onMonth: (delta: number | 'today') => void; onMode: (m: CalendarMode) => void; onSelectDay: (day: string) => void; onTopic: (day: string, projectId: string) => void;
   onHoverProject: (id: string | null) => void; onHoverDay: (day: string | null, e?: React.MouseEvent) => void;
+  onAddDay?: (day: string, anchor: HTMLElement) => void;
   canDrag: boolean; dropDay: string | null; onDragBar: (projectId: string, day: string, e: React.DragEvent) => void;
   onDragOverDay: (day: string, e: React.DragEvent) => void; onDropDay: (day: string, e: React.DragEvent) => void; onDragEnd: () => void;
 }
@@ -58,7 +59,7 @@ export function DailyCalendar(p: Props) {
   const monthVals = useMemo(() => [...p.b2c.values()].filter(d => monthKey(d.day) === month && d.emissions != null).map(d => d.emissions as number), [p.b2c, month]);
   const max = Math.max(1, ...monthVals);
   const maxRows = p.compact ? 3 : 6;
-  const color = (projectId: string) => p.frentes.get(p.projects.get(projectId)?.frente_key || '')?.color || FALLBACK_COLOR;
+  const color = dailyTopicColor;
   const total = useMemo(() => p.entries.filter(e => monthKey(e.day) === month).length, [p.entries, month]);
   // Parceiros que emitem cartão e não têm linha fixa (ex.: Super Nosso) entram zerados também.
   const extraKeys = useMemo(() => {
@@ -141,7 +142,11 @@ export function DailyCalendar(p: Props) {
             const pinnedDay = p.pin?.day === day;
             return (
               <div key={day} role="button" tabIndex={0} className={`dv-day${wd === 0 || wd === 6 ? ' we' : ''}${!inMonth ? ' out' : ''}${day === p.selected ? ' sel' : ''}${day === p.dropDay ? ' drop' : ''}${pinnedDay ? ' pinday' : ''}`}
-                onClick={() => p.onSelectDay(day)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.onSelectDay(day); } }}
+                onClick={() => p.onSelectDay(day)}
+                onDoubleClick={e => {
+                  if (!results && !(e.target as HTMLElement).closest('button, a, input')) p.onAddDay?.(day, e.currentTarget);
+                }}
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.onSelectDay(day); } }}
                 onMouseMove={e => p.onHoverDay(!results && ps.length ? day : null, e)} onMouseLeave={() => p.onHoverDay(null)}
                 onDragOver={e => p.onDragOverDay(day, e)} onDrop={e => p.onDropDay(day, e)}>
                 <div className="dv-dhd">
@@ -189,12 +194,9 @@ export function DailyCalendar(p: Props) {
           </>
         ) : (
           <>
-            {[...p.frentes.values()].filter(f => !f.archived).map(f => (
-              <span key={f.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span className="dv-sw" style={{ ...tint(f.color, 16), borderLeft: `3px solid ${f.color}`, width: 12, height: 12 }} />{f.name}</span>
-            ))}
             <span>traço entre dias = mesmo projeto em dias seguidos</span>
             {p.canDrag && <span>arraste barras e registros entre dias · Ctrl ao soltar copia</span>}
-            <span className="grow">clique num tópico para abrir o dia</span>
+            <span className="grow">{p.onAddDay ? "Dois cliques no dia criam um tópico" : "Clique num tópico para abrir o dia"}</span>
           </>
         )}
       </div>

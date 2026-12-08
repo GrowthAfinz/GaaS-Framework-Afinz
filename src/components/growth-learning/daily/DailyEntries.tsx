@@ -5,7 +5,7 @@ import {
   Link2, List, NotebookPen, PanelRightOpen, Plus, Sun, Tag as TagIcon, UserPlus, X,
 } from 'lucide-react';
 import {
-  FALLBACK_COLOR, MONTHS, WEEKDAYS, brDate, clusterByProject, fmtInt, weekday,
+  dailyTopicColor, MONTHS, WEEKDAYS, brDate, clusterByProject, fmtInt, weekday,
   type B2cDay, type DailyEntry, type DailyFilters, type DailyFrente, type DailyGroup, type DailyPartner, type DailyPerson,
   type DailyProject, type DailySort, type DailyTag, type DailyView, type EntryGroup, type FilterKey,
 } from './dailyModel';
@@ -18,6 +18,7 @@ import { StatusPill } from './DailyKanban';
 export interface Draft { day: string; projectId: string; workIds?: string[]; partnerKeys?: string[] }
 interface Props {
   groups: EntryGroup[]; group: DailyGroup; sort: DailySort; view: DailyView; filters: DailyFilters; shown: number; total: number;
+  onDraftDayChange: (day: string) => void;
   monthsLoaded: string[]; prevMonth: string | null; isCollapsed: (key: string) => boolean; today: string; canEdit: boolean; draft: Draft | null;
   /** Campanha do board por id (nome atual), para mostrar ao lado do projeto. */
   campaigns?: Map<string, string>;
@@ -58,18 +59,22 @@ function inlineEdit(el: HTMLElement, onSave: (v: string) => void) {
   el.onblur = () => done(true);
 }
 
-function DraftRow({ draft, project, color, onSave, onCancel }: { draft: Draft; project?: DailyProject; color: string; onSave: (t: string) => void; onCancel: () => void }) {
+function DraftRow({ draft, project, color, onSave, onCancel, onDayChange }: { draft: Draft; project?: DailyProject; color: string; onSave: (t: string) => void; onCancel: () => void; onDayChange: (day: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { ref.current?.focus(); }, [draft]);
+  useEffect(() => { ref.current?.focus(); }, [draft.projectId]);
   const save = () => { const v = ref.current?.value.trim(); if (v) onSave(v); };
   return (
     <div className="dv-draft">
       <span className="bar" style={{ width: 3, alignSelf: 'stretch', borderRadius: 3, background: color }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6, fontSize: 11.5, color: '#64748b' }}>
-          <b style={{ color: '#0e7490' }}>Novo registro · {WEEKDAYS[weekday(draft.day)]}, {brDate(draft.day)}</b>
+          <b style={{ color }}>Novo tópico</b>
           <span className="dv-pchip" style={tint(color, 13)}><span>{project?.name}</span></span>
         </div>
+        <label className="dv-topic-date">
+          <span>Data do tópico</span>
+          <input type="date" value={draft.day} required onChange={event => { if (event.currentTarget.value) onDayChange(event.currentTarget.value); }} />
+        </label>
         <textarea ref={ref} rows={2} placeholder="O que andou neste projeto? Enter salva, Shift+Enter quebra linha, Esc cancela"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); } if (e.key === 'Escape') onCancel(); }} />
         <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
@@ -91,7 +96,7 @@ export function DailyEntries(p: Props) {
     el.classList.remove('dv-flash'); void el.offsetWidth; el.classList.add('dv-flash');
   }, [p.scrollToDay, p.flashKey]);
 
-  const projectColor = (id: string) => p.frentes.get(p.projects.get(id)?.frente_key || '')?.color || FALLBACK_COLOR;
+  const projectColor = dailyTopicColor;
   const activeChips = p.filterLabels.flatMap(f => p.filters[f.key].map(v => ({ key: f.key, value: v, text: `${f.label}: ${f.names.get(v) || v}` })));
 
   const row = (e: DailyEntry, showProject: boolean, showDate: boolean) => {
@@ -199,7 +204,7 @@ export function DailyEntries(p: Props) {
         </div>
       )}
       <div ref={listRef} className="dv-list" data-wheel-own>
-        {p.draft && <DraftRow draft={p.draft} project={p.projects.get(p.draft.projectId)} color={projectColor(p.draft.projectId)} onSave={p.onDraftSave} onCancel={p.onDraftCancel} />}
+        {p.draft && <DraftRow draft={p.draft} project={p.projects.get(p.draft.projectId)} color={projectColor(p.draft.projectId)} onSave={p.onDraftSave} onCancel={p.onDraftCancel} onDayChange={p.onDraftDayChange} />}
         {p.groups.map(g => {
           const collapsed = p.isCollapsed(g.key);
           let monthHeader: React.ReactNode = null;
@@ -249,7 +254,7 @@ export function DailyEntries(p: Props) {
             </div>
           );
         })}
-        {!p.groups.length && !p.draft && <div className="dv-foot">{p.total ? 'Nenhum registro com esses filtros.' : 'Nenhum registro neste período. Use "+ Registro de hoje" para começar.'}</div>}
+        {!p.groups.length && !p.draft && <div className="dv-foot">{p.total ? 'Nenhum registro com esses filtros.' : 'Nenhum registro neste período. Use "+ Novo tópico" para começar.'}</div>}
         <div className="dv-foot">
           {p.prevMonth ? null : <span>Início do histórico.</span>}
         </div>
