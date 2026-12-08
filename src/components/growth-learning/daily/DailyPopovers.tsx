@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { Check, FolderPlus, Plus, Search, Settings2, UserPlus } from 'lucide-react';
 import { getLocalViewport, toLocalRect } from '../../../context/UIScaleContext';
-import { FALLBACK_COLOR, brDate, initials, personColor, type DailyFrente, type DailyPerson, type DailyProject, type DailyTag } from './dailyModel';
+import { dailyTopicColor, brDate, initials, personColor, type DailyFrente, type DailyPerson, type DailyProject, type DailyTag } from './dailyModel';
 
 export interface Anchor { left: number; right: number; top: number; bottom: number }
 export const anchorOf = (el: Element): Anchor => toLocalRect(el.getBoundingClientRect());
@@ -54,7 +54,7 @@ export function ProjectPicker({ projects, frentes, recent, current, onPick, onCr
     const f = frentes.get(p.frente_key);
     return (
       <button key={p.id} className="dv-pi" onClick={() => onPick(p.id)}>
-        <span className="dv-sw" style={{ background: f?.color || FALLBACK_COLOR }} />
+        <span className="dv-sw" style={{ background: dailyTopicColor(p.id) }} />
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
         {current === p.id ? <Check style={{ marginLeft: 'auto', color: '#0e7490' }} /> : <span className="r">{f?.name}</span>}
       </button>

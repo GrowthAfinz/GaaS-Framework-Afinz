@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarRange, FileText, FolderKanban, Layers, ListChecks, Plus, SquareKanban, Users, X } from 'lucide-react';
 import {
-  FALLBACK_COLOR, WEEKDAYS, brDate, weekday,
+  dailyTopicColor, WEEKDAYS, brDate, weekday,
   type DailyEntry, type DailyFrente, type DailyPartner, type DailyPerson, type DailyProject,
 } from './dailyModel';
 import { Avatar, tint } from './DailyPopovers';
@@ -24,7 +24,7 @@ export function DailyProjectDrawer({ project, frentes, partners, people, canEdit
   useEffect(() => { void loadInitiatives().then(setInitiatives); void loadBoardCampaigns().then(setCampaigns); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, [onClose]);
 
-  const frente = frentes.find(f => f.key === project.frente_key), color = frente?.color || FALLBACK_COLOR;
+  const color = dailyTopicColor(project.id);
   const days = [...new Set((entries || []).map(e => e.day))].sort();
   const persons = [...new Set((entries || []).flatMap(e => [e.responsible_id, ...e.follower_ids]).filter(Boolean) as string[])].map(id => people.get(id)).filter(Boolean) as DailyPerson[];
 

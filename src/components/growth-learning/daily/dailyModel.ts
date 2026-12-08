@@ -34,6 +34,15 @@ export const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho
 export const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 export const FALLBACK_COLOR = '#64748b';
 
+const TOPIC_COLORS = ['#0e7490', '#6d28d9', '#047857', '#b45309', '#be185d', '#4338ca', '#b91c1c', '#0f766e', '#854d0e', '#4d7c0f', '#a21caf'];
+
+/** A cor acompanha o projeto entre dias e filtros, mesmo que o nome ou a frente mudem. */
+export function dailyTopicColor(projectId: string): string {
+  let hash = 2166136261;
+  for (const character of projectId) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  return TOPIC_COLORS[(hash >>> 0) % TOPIC_COLORS.length];
+}
+
 /* ---------- datas (sempre ISO yyyy-mm-dd, meio-dia para fugir de fuso) ---------- */
 const at = (day: string) => new Date(day + 'T12:00:00');
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

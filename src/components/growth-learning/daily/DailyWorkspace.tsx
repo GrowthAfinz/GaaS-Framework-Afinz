@@ -13,7 +13,7 @@ import { useBoardViewport } from '../structure/useBoardViewport';
 import '../structure/structure.css';
 import './daily.css';
 import {
-  FALLBACK_COLOR, WEEKDAYS, addDays, brDate, crmForDay, emptyDailyFilters, entryVisible, fmtInt, friendlyDailyError, groupEntries, monthEnd,
+  dailyTopicColor, WEEKDAYS, addDays, brDate, crmForDay, emptyDailyFilters, entryVisible, fmtInt, friendlyDailyError, groupEntries, monthEnd,
   monthKey, monthStart, nextWorkday, previousMonthKey, projectMonthStats, recentProjects, saoPauloToday, staleProjects, toggleIsolate, weekRange, weekday, workdaysBetween,
   type B2cDay, type CrmCell, type DailyEntry, type DailyFilters, type DailyFrente, type DailyGroup, type DailyPartner, type DailyPerson, type DailyProject,
   type DailySort, type DailyTag, type DailyView, type FilterKey,
@@ -175,7 +175,7 @@ export function DailyWorkspace() {
   const frenteOrder = useMemo(() => (cfg?.frentes || []).map(f => f.key), [cfg]);
   const groups = useMemo(() => groupEntries(listEntries, prefs.group, prefs.sort, projects, frenteOrder), [listEntries, prefs.group, prefs.sort, projects, frenteOrder]);
   const prevMonth = useMemo(() => { const p = previousMonthKey(listMonths[listMonths.length - 1]); return earliest && p >= monthKey(earliest) ? p : null; }, [listMonths, earliest]);
-  const projectColor = useCallback((id: string) => frentes.get(projects.get(id)?.frente_key || '')?.color || FALLBACK_COLOR, [frentes, projects]);
+  const projectColor = dailyTopicColor;
   const projectNames = useMemo(() => new Map([...projects.values()].map(p => [p.id, p.name])), [projects]);
   const monthStats = useMemo(() => projectMonthStats(all, calMonth, projectNames), [all, calMonth, projectNames]);
   const worksById = useMemo(() => new Map(works.map(w => [w.id, w])), [works]);
@@ -323,7 +323,9 @@ export function DailyWorkspace() {
     try {
       const saved = await saveEntry(null, null, { day: d.day, project_id: d.projectId, body: text, responsible_id: me, follower_ids: [],
         ...(d.workIds?.length ? { work_ids: d.workIds } : {}), ...(d.partnerKeys?.length ? { partner_keys: d.partnerKeys } : {}) });
-      putEntry(saved); setDraft(null); goToDay(saved.day); setDrawerKey(k => k + 1); showToast(d.workIds?.length ? 'Registro salvo, vinculado às mesmas Tarefas' : 'Registro salvo');
+      putEntry(saved); setDraft(null); setPin(null);
+      setYm({ y: Number(saved.day.slice(0, 4)), m: Number(saved.day.slice(5, 7)) });
+      goToDay(saved.day); setDrawerKey(k => k + 1); showToast(d.workIds?.length ? 'Registro salvo, vinculado às mesmas Tarefas' : 'Registro salvo');
     } catch (err) { fail(err); }
   }, [fail, goToDay, me, putEntry, showToast]);
   /** Renomeia, arquiva ou cria pessoa só com nome (aba Pessoas da configuração). */
@@ -493,7 +495,15 @@ export function DailyWorkspace() {
         .map(([k, l, h, i]) => ({ icon: i, label: l, hint: h, current: prefs.group === k, onClick: () => { setPrefs(p => ({ ...p, group: k })); setCollapsed({}); close(); } }))} /></Popover>;
     }
     if (pop.kind === 'add') {
-      return <Popover anchor={pop.anchor} width={300} onClose={close}><ProjectPicker projects={cfg.projects} frentes={frentes} recent={recentProjects(all, pop.day)}
+      return <Popover anchor={pop.anchor} width={300} onClose={close}>
+        <label className="dv-topic-date">
+          <span>Data do tópico</span>
+          <input type="date" value={pop.day} required onChange={event => {
+            const day = event.currentTarget.value;
+            if (day) setPop({ ...pop, day });
+          }} />
+        </label>
+        <ProjectPicker projects={cfg.projects} frentes={frentes} recent={recentProjects(all, pop.day)}
         onPick={id => { setDraft({ day: pop.day, projectId: id }); close(); }}
         onCreate={async name => { const id = await createProject(name); if (id) setDraft({ day: pop.day, projectId: id }); close(); }}
         onConfig={() => { close(); setConfig('project'); }} /></Popover>;
@@ -602,7 +612,7 @@ export function DailyWorkspace() {
         <label className="cs-search dv-hide-present"><Search size={14} /><input type="search" placeholder="Buscar projeto ou registro" value={filters.q} onChange={e => setFilters(f => ({ ...f, q: e.target.value }))} /></label>
         <span className="dv-hide-present"><BoardColorButton /></span>
         <button className="cs-btn" onClick={togglePresent}><Presentation />{present ? 'Sair da apresentação' : 'Apresentar'}</button>
-        {canEdit && <button className="cs-btn pri dv-hide-present" onClick={e => openAdd(today, e.currentTarget)}><Plus />Registro de hoje</button>}
+        {canEdit && <button className="cs-btn pri dv-hide-present" onClick={e => openAdd(selected || today, e.currentTarget)}><Plus />Novo tópico</button>}
       </div>
 
       <div ref={vp.canvasRef} className={`cs-canvas${vp.panning ? ' panning' : ''}`} style={{ ...vp.gridStyle, ...(present ? { flex: 1 } : {}) }} {...vp.handlers}>
@@ -655,10 +665,10 @@ export function DailyWorkspace() {
           </section>
 
           <div ref={calRef}>
-            <DailyCalendar y={ym.y} m={ym.m} today={today} selected={selected} entries={calendarEntries} projects={projects} frentes={frentes}
+            <DailyCalendar y={ym.y} m={ym.m} today={today} selected={selected} entries={calendarEntries} projects={projects}
               partners={cfg?.partners || []} partnerFilter={filters.partners} b2c={b2c} crm={crm} mode={prefs.mode} compact={prefs.compact} hoverProject={hoverProject} pin={pin}
               onMonth={moveMonth} onMode={mode => setPrefs(p => ({ ...p, mode }))}
-              onSelectDay={day => { setPin(null); goToDay(day); }} onTopic={openDay} onHoverProject={setHoverProject}
+              onSelectDay={day => { setPin(null); goToDay(day); }} onAddDay={canEdit ? openAdd : undefined} onTopic={openDay} onHoverProject={setHoverProject}
               onHoverDay={(day, e) => { if (!dragging.current) setTip(day && e ? { day, x: toLocalPx(e.clientX), y: toLocalPx(e.clientY) } : null); }}
               canDrag={canEdit} dropDay={dropDay} onDragOverDay={overDay} onDropDay={dropOnDay} onDragEnd={endDrag}
               onDragBar={(pid, day, e) => startDrag(calendarEntries.filter(x => x.day === day && x.project_id === pid).map(x => x.id), day, e)} />
@@ -674,7 +684,7 @@ export function DailyWorkspace() {
               onSortPop={el => setPop({ kind: 'sort', anchor: anchorOf(el) })} onGroupPop={el => setPop({ kind: 'group', anchor: anchorOf(el) })}
               onToggle={k => setCollapsed(c => ({ ...c, [k]: !(c[k] !== undefined ? c[k] : allCollapsed) }))}
               onAll={c => { setAllCollapsed(c); setCollapsed({}); }} onMore={() => prevMonth && setListMonths(m => [...m, prevMonth])}
-              onAdd={openAdd} onDraftSave={text => draft && void createEntry(draft, text)} onDraftCancel={() => setDraft(null)}
+              onAdd={openAdd} onDraftDayChange={day => setDraft(current => current && { ...current, day })} onDraftSave={text => draft && void createEntry(draft, text)} onDraftCancel={() => setDraft(null)}
               onEditBody={(e, text) => void patchEntry(e, { body: text }, 'Registro atualizado')}
               onProjectPop={(e, el) => setPop({ kind: 'project', entryId: e.id, anchor: anchorOf(el) })}
               onTagPop={(e, el) => setPop({ kind: 'tag', entryId: e.id, anchor: anchorOf(el) })}
