@@ -128,14 +128,15 @@ export function ReportWorkspaceHeader({
   ) : null;
   return (
     <div
-      className="overflow-hidden rounded-2xl shadow-md"
+      className="rounded-2xl shadow-md"
       data-report-component="workspace-header"
     >
       <div
         style={{
           background: "linear-gradient(135deg, #00C6CC 0%, #00A8B0 100%)",
         }}
-        className="px-8 py-6"
+        // Sem overflow-hidden no contêiner: menus abertos no cabeçalho (período) precisam sair dele.
+        className={`rounded-t-2xl px-8 py-6 ${summaryStrip ? "" : "rounded-b-2xl"}`}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
@@ -170,7 +171,7 @@ export function ReportKpiStrip({
   return (
     <div
       data-report-component="kpi-strip"
-      className={`grid grid-cols-2 divide-x divide-slate-200 border-x border-b border-slate-200 bg-white ${columns === 5 ? "md:grid-cols-5" : "md:grid-cols-4"}`}
+      className={`grid grid-cols-2 divide-x divide-slate-200 overflow-hidden rounded-b-2xl border-x border-b border-slate-200 bg-white ${columns === 5 ? "md:grid-cols-5" : "md:grid-cols-4"}`}
     >
       {items.map((kpi) => (
         <div key={kpi.label} className="px-6 py-3 text-center">
