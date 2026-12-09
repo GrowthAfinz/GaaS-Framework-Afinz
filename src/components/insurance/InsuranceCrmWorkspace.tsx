@@ -450,7 +450,7 @@ export function InsuranceCrmWorkspace() {
           </>
         }
         summaryStrip={
-          view !== "sources" ? (
+          load && view !== "sources" ? (
             <ReportKpiStrip
               items={[
                 { label: "Disparos", value: formatCrmNumber(summary.dispatches) },
