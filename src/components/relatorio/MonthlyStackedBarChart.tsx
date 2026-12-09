@@ -15,6 +15,8 @@ interface MonthlyStackedBarChartProps {
   rows: MonthlyDimensionRow[];
   dimension: MonthlyDimension;
   rentabilizacao?: boolean;
+  /** Filtro local de série (em vez do filtro global da aquisição), para relatórios com fonte própria. */
+  seriesFilter?: { active: string[]; onChange: (next: string[]) => void };
 }
 
 const METRIC_OPTIONS: MonthlyMetricKey[] = [
@@ -73,6 +75,7 @@ export const MonthlyStackedBarChart: React.FC<MonthlyStackedBarChartProps> = ({
   rows,
   dimension,
   rentabilizacao = false,
+  seriesFilter,
 }) => {
   const metricOptions = rentabilizacao
     ? ENGAGEMENT_METRIC_OPTIONS
@@ -87,9 +90,8 @@ export const MonthlyStackedBarChart: React.FC<MonthlyStackedBarChartProps> = ({
   const globalFilters = viewSettings.filtrosGlobais;
 
   const activeGlobalValues = useMemo(
-    () =>
-      dimension === "segmento" ? globalFilters.segmentos : globalFilters.canais,
-    [dimension, globalFilters.segmentos, globalFilters.canais],
+    () => seriesFilter ? seriesFilter.active : (dimension === "segmento" ? globalFilters.segmentos : globalFilters.canais),
+    [seriesFilter, dimension, globalFilters.segmentos, globalFilters.canais],
   );
 
   // Sync local focused series with the global filter state
@@ -105,6 +107,7 @@ export const MonthlyStackedBarChart: React.FC<MonthlyStackedBarChartProps> = ({
     const isActive =
       activeGlobalValues.length === 1 && activeGlobalValues[0] === label;
     const next = isActive ? [] : [label];
+    if (seriesFilter) { seriesFilter.onChange(next); setFocusedSeries(next.length > 0 ? label : null); return; }
     if (dimension === "segmento") {
       setGlobalFilters({ segmentos: next });
     } else {
@@ -114,6 +117,7 @@ export const MonthlyStackedBarChart: React.FC<MonthlyStackedBarChartProps> = ({
   };
 
   const handleClearFilter = () => {
+    if (seriesFilter) { seriesFilter.onChange([]); setFocusedSeries(null); return; }
     if (dimension === "segmento") {
       setGlobalFilters({ segmentos: [] });
     } else {

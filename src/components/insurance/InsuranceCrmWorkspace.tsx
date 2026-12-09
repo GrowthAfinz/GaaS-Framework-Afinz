@@ -1,307 +1,297 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { FileSpreadsheet } from "lucide-react";
 import {
   ReportWorkspaceHeader,
   ReportKpiStrip,
   ReportChartPanel,
+  ReportDailyModeControl,
   type ReportView,
 } from "../relatorio/ReportWorkspace";
-import { ReportTimeSeriesChart } from "../relatorio/ReportTimeSeriesChart";
-import { ReportDataTable, type ReportTableColumn } from "../relatorio/ReportDataTable";
+import { ReportDataTable } from "../relatorio/ReportDataTable";
+import { AggregateTable } from "../relatorio/AggregateTable";
+import { computeRow, type AggregatedRow } from "../relatorio/aggregations";
+import { ENGAGEMENT_AGGREGATE_COLUMNS } from "../relatorio/reportColumnsConfig";
+import { fmtBRL, fmtN, fmtPct } from "../relatorio/reportFormatters";
+import { MonthlyStackedBarChart } from "../relatorio/MonthlyStackedBarChart";
+import { MonthlyResultsTable } from "../relatorio/MonthlyResultsTable";
+import { DailyStackedBarChart } from "../relatorio/DailyStackedBarChart";
+import { aggregateMonthlyByDimension, aggregateMonthlyTotals } from "../../utils/monthlyAggregation";
+import { accumulateDailyDimensionRows, aggregateDailyByDimension } from "../../utils/dailyAggregation";
+import type { Activity, BU, CalendarData, FrameworkRow } from "../../types/framework";
 import {
   CRM_CHANNELS,
   CRM_GROUPS,
   CRM_PRODUCTS,
-  coverageState,
   crmGroupName,
   crmProductName,
   crmStatusName,
   daysOfMonth,
-  drillRows,
   filterCrmRows,
   formatCrmDate,
-  formatCrmMoney,
   formatCrmNumber,
-  formatCrmRate,
   groupCrm,
   isPartialMonth,
   monthSpan,
   sourceDuplicateSuspects,
   summarizeCrm,
-  type CoveredSum,
   type CrmDispatchRow,
-  type CrmDrillRow,
   type CrmFilters,
-  type CrmSummary,
 } from "./insuranceCrmModel";
 import { fetchInsuranceCrm, type CrmLoad } from "./insuranceCrmService";
 
 const VIEWS: readonly ReportView[] = ["performance", "daily", "monthly"];
+const TEAL = "#00C6CC";
 const select =
   "ml-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm";
-const note =
-  "rounded-xl border border-cyan-100 bg-cyan-50/60 px-5 py-3 text-xs leading-relaxed text-slate-600";
 
-type SeriesMetric = "dispatches" | "sent" | "delivered" | "opens" | "clicks" | "channelCost";
-const SERIES_OPTIONS: [SeriesMetric, string][] = [
-  ["dispatches", "Disparos"],
-  ["sent", "Base enviada"],
-  ["delivered", "Base entregue"],
-  ["opens", "Aberturas"],
-  ["clicks", "Cliques"],
-  ["channelCost", "Custo de canal"],
-];
-const seriesValue = (s: CrmSummary, m: SeriesMetric): number | null =>
-  m === "dispatches" ? s.dispatches : s[m].value;
-const formatSeries = (m: SeriesMetric) => (v: number) =>
-  m === "channelCost" ? formatCrmMoney(v) : formatCrmNumber(v);
-
-/** Valor com a condição de cobertura ao lado, sem confundir ausência com zero. */
-function Covered({ c, money }: { c: CoveredSum; money?: boolean }) {
-  const state = coverageState(c);
-  if (state === "nao_aplicavel") return <span className="text-slate-400">não se aplica</span>;
-  if (state === "ausente") return <span className="text-slate-400">sem dado na fonte</span>;
-  return (
-    <span>
-      {money ? formatCrmMoney(c.value) : formatCrmNumber(c.value)}
-      {state === "parcial" && (
-        <span className="ml-1 text-[10px] font-semibold text-amber-700" title="Linhas aplicáveis com valor na fonte">
-          parcial {c.observed}/{c.applicable}
-        </span>
-      )}
-    </span>
-  );
-}
-function Rate({ r }: { r: { value: number | null; rows: number; eligible: number } }) {
-  if (r.eligible === 0) return <span className="text-slate-400">não se aplica</span>;
-  if (r.value === null) return <span className="text-slate-400">sem dado</span>;
-  return (
-    <span>
-      {formatCrmRate(r.value)}
-      {r.rows < r.eligible && (
-        <span className="ml-1 text-[10px] font-semibold text-amber-700" title="Linhas com numerador e denominador observados">
-          {r.rows}/{r.eligible}
-        </span>
-      )}
-    </span>
-  );
+/**
+ * Seguros usa os mesmos componentes de Relatórios | Aquisição (frente Rentabilização):
+ * cada disparo classificado vira uma Activity, com o produto no lugar do segmento e o
+ * grupo no lugar do parceiro. Indicadores comerciais ficam nulos nesta fase.
+ */
+function toActivity(r: CrmDispatchRow): Activity {
+  return {
+    id: r.activityName || r.id,
+    dataDisparo: new Date(`${r.date}T12:00:00`),
+    canal: r.channel,
+    bu: "Seguros" as BU,
+    segmento: crmProductName(r.product),
+    parceiro: crmGroupName(r.group),
+    subgrupo: crmGroupName(r.group),
+    jornada: r.journey,
+    kpis: {
+      baseEnviada: r.sent,
+      baseEntregue: r.delivered,
+      aberturas: r.opens,
+      cliques: r.clicks,
+      taxaEntrega: null,
+      propostas: null,
+      taxaPropostas: null,
+      aprovados: null,
+      taxaAprovacao: null,
+      emissoes: null,
+      emissoesIndependentes: null,
+      emissoesAssistidas: null,
+      taxaFinalizacao: null,
+      taxaConversao: null,
+      taxaAbertura: null,
+      cartoes: null,
+      cac: null,
+      custoTotal: r.channelCost,
+    },
+    raw: { id: r.id } as unknown as FrameworkRow,
+  };
 }
 
-function summaryColumns<T>(get: (row: T) => CrmSummary): ReportTableColumn<T>[] {
-  return [
-    { key: "dispatches", label: "Disparos", render: (r) => formatCrmNumber(get(r).dispatches), csv: (r) => get(r).dispatches },
-    { key: "sent", label: "Base enviada", render: (r) => <Covered c={get(r).sent} />, csv: (r) => get(r).sent.value },
-    { key: "delivered", label: "Base entregue", render: (r) => <Covered c={get(r).delivered} />, csv: (r) => get(r).delivered.value },
-    { key: "deliveryRate", label: "Taxa de entrega", render: (r) => <Rate r={get(r).deliveryRate} />, csv: (r) => get(r).deliveryRate.value },
-    { key: "opens", label: "Aberturas", render: (r) => <Covered c={get(r).opens} />, csv: (r) => get(r).opens.value },
-    { key: "openRate", label: "Taxa de abertura", render: (r) => <Rate r={get(r).openRate} />, csv: (r) => get(r).openRate.value },
-    { key: "clicks", label: "Cliques", render: (r) => <Covered c={get(r).clicks} />, csv: (r) => get(r).clicks.value },
-    { key: "clickRate", label: "Taxa de clique", render: (r) => <Rate r={get(r).clickRate} />, csv: (r) => get(r).clickRate.value },
-    { key: "cost", label: "Custo de canal", render: (r) => <Covered c={get(r).channelCost} money />, csv: (r) => get(r).channelCost.value },
-  ];
+function toCalendar(activities: Activity[]): CalendarData {
+  const out: CalendarData = {};
+  for (const a of activities) {
+    const key = `${a.dataDisparo.getFullYear()}-${String(a.dataDisparo.getMonth() + 1).padStart(2, "0")}-${String(a.dataDisparo.getDate()).padStart(2, "0")}`;
+    (out[key] ??= []).push(a);
+  }
+  return out;
 }
 
-function DrillTable({ rows, title }: { rows: CrmDispatchRow[]; title: string }) {
-  const data = useMemo(() => drillRows(rows), [rows]);
-  const columns: ReportTableColumn<CrmDrillRow>[] = [
-    { key: "product", label: "Produto", render: (r) => crmProductName(r.product), csv: (r) => crmProductName(r.product) },
-    { key: "group", label: "Grupo", render: (r) => crmGroupName(r.group), csv: (r) => crmGroupName(r.group) },
-    { key: "activity", label: "Activity Name", render: (r) => <span className="font-mono text-[11px]">{r.activityName || "(vazio)"}</span>, csv: (r) => r.activityName },
-    { key: "channel", label: "Canal", render: (r) => r.channel, csv: (r) => r.channel },
-    { key: "period", label: "Datas", render: (r) => `${formatCrmDate(r.summary.firstDate)} a ${formatCrmDate(r.summary.lastDate)}`, csv: (r) => `${r.summary.firstDate} a ${r.summary.lastDate}` },
-    ...summaryColumns<CrmDrillRow>((r) => r.summary),
-  ];
-  return (
-    <ReportDataTable
-      title={title}
-      kicker="Origem do agregado"
-      rows={data}
-      columns={columns}
-      rowKey={(r) => r.key}
-      firstLabel="Jornada"
-      firstValue={(r) => <span className="font-mono text-[11px]">{r.journey}</span>}
-      csvName="seguros-crm-jornadas.csv"
-      minWidth={1500}
-    />
-  );
+function groupRows(activities: Activity[], key: (a: Activity) => string): AggregatedRow[] {
+  const groups = new Map<string, Activity[]>();
+  for (const a of activities) {
+    const k = key(a);
+    const list = groups.get(k);
+    if (list) list.push(a);
+    else groups.set(k, [a]);
+  }
+  return [...groups.entries()].map(([label, list]) => computeRow(list, label)).sort((a, b) => b.baseEnviada - a.baseEnviada);
 }
 
-function MetricSwitch({ value, onChange }: { value: SeriesMetric; onChange: (m: SeriesMetric) => void }) {
+function downloadCsv(name: string, firstLabel: string, rows: AggregatedRow[]) {
+  const headers = [firstLabel, "Base Enviada", "Base Entregue", "% Entrega", "Aberturas", "% Abertura", "Cliques", "% Clique", "Custo Total"];
+  const lines = [headers, ...rows.map((r) => [r.label, fmtN(r.baseEnviada), fmtN(r.baseEntregue), fmtPct(r.taxaEntrega), fmtN(r.aberturas), fmtPct(r.taxaAbertura), fmtN(r.cliques), fmtPct(r.taxaClique), fmtBRL(r.custoTotal)])]
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+    .join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + lines], { type: "text/csv;charset=utf-8;" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+const MetricValue = ({
+  value,
+  align = "right",
+  strong = false,
+  valueClassName = "",
+}: {
+  value: string;
+  current: number;
+  previous: number;
+  previousValue?: string;
+  invertPositive?: boolean;
+  align?: "right" | "center";
+  strong?: boolean;
+  valueClassName?: string;
+}) => (
+  <div className={`flex flex-col gap-1 leading-tight ${align === "center" ? "items-center text-center" : "items-end text-right"}`}>
+    <span className={`whitespace-nowrap tabular-nums ${strong ? "font-bold text-slate-900" : ""} ${valueClassName}`}>{value}</span>
+  </div>
+);
+
+function PerformanceSection({
+  title,
+  unit,
+  firstLabel,
+  rows,
+  total,
+  csvName,
+  onRowClick,
+}: {
+  title: string;
+  unit: [string, string];
+  firstLabel: string;
+  rows: AggregatedRow[];
+  total: AggregatedRow;
+  csvName: string;
+  onRowClick?: (label: string) => void;
+}) {
   return (
-    <div className="flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-      {SERIES_OPTIONS.map(([k, label]) => (
+    <section>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="h-6 w-1 rounded-full" style={{ background: TEAL }} />
+          <h2 className="text-base font-bold text-slate-800">{title}</h2>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
+            {rows.length} {rows.length === 1 ? unit[0] : unit[1]}
+          </span>
+        </div>
         <button
-          key={k}
           type="button"
-          aria-pressed={value === k}
-          onClick={() => onChange(k)}
-          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${value === k ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-50"}`}
+          onClick={() => downloadCsv(csvName, firstLabel, [...rows, total])}
+          className="flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-cyan-600"
         >
-          {label}
+          <FileSpreadsheet size={14} />
+          Exportar CSV
         </button>
-      ))}
-    </div>
-  );
-}
-
-const seriesKeyOf = (r: CrmDispatchRow, by: "product" | "channel" | "group") =>
-  by === "product" ? crmProductName(r.product) : by === "channel" ? r.channel : crmGroupName(r.group);
-
-function Overview({ rows, summary, lastSourceDate }: { rows: CrmDispatchRow[]; summary: CrmSummary; lastSourceDate: string | null }) {
-  const byProduct = CRM_PRODUCTS.map((p): { key: string; label: string; s: CrmSummary } => ({ key: p, label: crmProductName(p), s: summarizeCrm(rows.filter((r) => r.product === p)) }));
-  const byChannel = [...groupCrm(rows, (r) => r.channel).entries()].map(([k, l]) => ({ key: k, label: k, s: summarizeCrm(l) }));
-  const byGroup = [...groupCrm(rows, (r) => r.group ?? "").entries()].map(([k, l]) => ({ key: k, label: crmGroupName(k), s: summarizeCrm(l) }));
-  type Line = { key: string; label: string; s: CrmSummary };
-  const cols = summaryColumns<Line>((r) => r.s);
-  return (
-    <div className="space-y-6">
-      <ReportDataTable
-        title="Mulher, Residencial e combinado"
-        kicker="Comunicação CRM"
-        rows={[...byProduct, { key: "all", label: "Combinado", s: summary }]}
-        columns={cols}
-        rowKey={(r) => r.key}
-        firstLabel="Produto"
-        firstValue={(r) => <strong>{r.label}</strong>}
-        csvName="seguros-crm-produto.csv"
-        minWidth={1100}
-      />
-      <div className="grid gap-6 xl:grid-cols-2">
-        <ReportDataTable title="Por canal" kicker="Recorte filtrado" rows={byChannel} columns={cols} rowKey={(r) => r.key} firstLabel="Canal" firstValue={(r) => r.label} csvName="seguros-crm-canal.csv" minWidth={1100} />
-        <ReportDataTable title="Por grupo" kicker="Recorte filtrado" rows={byGroup} columns={cols} rowKey={(r) => r.key} firstLabel="Grupo" firstValue={(r) => r.label} csvName="seguros-crm-grupo.csv" minWidth={1100} />
       </div>
-      <p className={note}>
-        Disparo é uma linha de comunicação da fonte de CRM, não uma pessoa. Base enviada é a Base Total e base entregue é a Base
-        Acionável da Dinâmica BI. Taxas usam a razão das somas só nas linhas em que numerador e denominador existem. O custo de
-        canal não vem gravado nessa fonte: o painel estima pela tarifa vigente do canal vezes a base entregue, a mesma regra do
-        restante do GaaS. Última data de disparo na fonte: {formatCrmDate(lastSourceDate)}.
-      </p>
-      <DrillTable rows={rows} title="Jornadas e Activity Names do recorte" />
+      <AggregateTable
+        groupColumnLabel={firstLabel}
+        groupCellLabel={(label) => <>{label}</>}
+        rows={rows}
+        totalRow={total}
+        previousRowsByLabel={new Map()}
+        previousTotal={total}
+        visibleColumns={ENGAGEMENT_AGGREGATE_COLUMNS}
+        shouldShowComparison={false}
+        totalEmissoesForParticipation={0}
+        onRowClick={onRowClick}
+        onGroupCellClick={onRowClick}
+        rowTitle={onRowClick ? "Aplicar no filtro" : undefined}
+        groupCellTitle={onRowClick ? "Aplicar no filtro" : undefined}
+        MetricValue={MetricValue}
+      />
+    </section>
+  );
+}
+
+interface ViewProps {
+  activities: Activity[];
+  filters: CrmFilters;
+  setFilters: (patch: Partial<CrmFilters>) => void;
+}
+
+const productByName = (name: string) => CRM_PRODUCTS.find((p) => crmProductName(p) === name);
+const groupByName = (name: string) => CRM_GROUPS.find((g) => crmGroupName(g) === name);
+
+function useSeriesFilters({ filters, setFilters }: Omit<ViewProps, "activities">) {
+  return {
+    product: {
+      active: filters.product === "all" ? [] : [crmProductName(filters.product)],
+      onChange: (next: string[]) => setFilters({ product: productByName(next[0] ?? "") ?? "all" }),
+    },
+    channel: {
+      active: filters.channel === "all" ? [] : [filters.channel],
+      onChange: (next: string[]) => setFilters({ channel: (CRM_CHANNELS.find((c) => c === next[0]) ?? "all") as CrmFilters["channel"] }),
+    },
+  };
+}
+
+function Overview({ activities, filters, setFilters }: ViewProps) {
+  const total = useMemo(() => computeRow(activities, "Total"), [activities]);
+  const byProduct = useMemo(() => groupRows(activities, (a) => a.segmento), [activities]);
+  const byGroup = useMemo(() => groupRows(activities, (a) => a.parceiro), [activities]);
+  const byChannel = useMemo(() => groupRows(activities, (a) => a.canal), [activities]);
+  const toggle = <K extends keyof CrmFilters>(key: K, value: CrmFilters[K] | undefined) =>
+    setFilters({ [key]: value === undefined || filters[key] === value ? "all" : value } as Partial<CrmFilters>);
+  return (
+    <div className="space-y-8">
+      <PerformanceSection title="Performance produtos" unit={["produto", "produtos"]} firstLabel="Produto" rows={byProduct} total={total} csvName="relatorio_seguros_produto.csv" onRowClick={(l) => toggle("product", productByName(l))} />
+      <PerformanceSection title="Performance grupos" unit={["grupo", "grupos"]} firstLabel="Grupo" rows={byGroup} total={total} csvName="relatorio_seguros_grupo.csv" onRowClick={(l) => toggle("group", groupByName(l))} />
+      <PerformanceSection title="Performance canais" unit={["canal", "canais"]} firstLabel="Canal" rows={byChannel} total={total} csvName="relatorio_seguros_canal.csv" onRowClick={(l) => toggle("channel", CRM_CHANNELS.find((c) => c === l))} />
     </div>
   );
 }
 
-function Monthly({ rows, lastSourceDate }: { rows: CrmDispatchRow[]; lastSourceDate: string | null }) {
-  const [metric, setMetric] = useState<SeriesMetric>("dispatches");
-  const [by, setBy] = useState<"product" | "channel" | "group">("product");
-  const [focus, setFocus] = useState<string>("");
-  const months = monthSpan(rows);
-  const groups = [...new Set(rows.map((r) => seriesKeyOf(r, by)))].sort();
-  const byMonth = groupCrm(rows, (r) => r.month!);
-  const data = months.map((m) => {
-    const list = byMonth.get(m) ?? [];
-    return {
-      month: m + (isPartialMonth(m, lastSourceDate) ? " (parcial)" : ""),
-      ...Object.fromEntries(groups.map((g) => [g, seriesValue(summarizeCrm(list.filter((r) => seriesKeyOf(r, by) === g)), metric)])),
-    };
-  });
-  const tableRows = months.map((m) => ({ m, s: summarizeCrm(byMonth.get(m) ?? []) }));
-  const focusRows = focus ? rows.filter((r) => r.month === focus) : [];
+function Monthly({ activities, filters, setFilters }: ViewProps) {
+  const data = useMemo(() => toCalendar(activities), [activities]);
+  const totals = useMemo(() => aggregateMonthlyTotals(data), [data]);
+  const productRows = useMemo(() => aggregateMonthlyByDimension(data, "segmento"), [data]);
+  const channelRows = useMemo(() => aggregateMonthlyByDimension(data, "canal"), [data]);
+  const series = useSeriesFilters({ filters, setFilters });
+  if (totals.length === 0) {
+    return <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">Nenhum dado mensal disponível para os filtros atuais.</div>;
+  }
   return (
     <div className="space-y-6">
-      <ReportTimeSeriesChart
-        title="Evolução mensal"
-        kicker="Comunicação CRM"
-        data={data}
-        xKey="month"
-        series={groups}
-        formatValue={formatSeries(metric)}
-        controls={
-          <>
-            <MetricSwitch value={metric} onChange={setMetric} />
-            <select aria-label="Quebrar série por" className={select} value={by} onChange={(e) => setBy(e.target.value as typeof by)}>
-              <option value="product">Por produto</option>
-              <option value="channel">Por canal</option>
-              <option value="group">Por grupo</option>
-            </select>
-          </>
-        }
-        description="Valor ausente aparece como lacuna, não como zero. Mês em andamento fica marcado como parcial."
-      />
-      <ReportDataTable
-        title="Mensal"
-        kicker="Clique no mês para ver jornadas e Activity Names"
-        rows={tableRows}
-        columns={summaryColumns<{ m: string; s: CrmSummary }>((r) => r.s)}
-        rowKey={(r) => r.m}
-        firstLabel="Mês"
-        firstValue={(r) => (
-          <button type="button" className="font-semibold text-cyan-700 underline" onClick={() => setFocus(r.m === focus ? "" : r.m)}>
-            {r.m}
-            {isPartialMonth(r.m, lastSourceDate) ? " (parcial)" : ""}
-          </button>
-        )}
-        csvName="seguros-crm-mensal.csv"
-        minWidth={1100}
-      />
-      {focus && <DrillTable rows={focusRows} title={`Jornadas e Activity Names de ${focus}`} />}
+      <div className="flex justify-end">
+        <span className="text-xs text-slate-400">{totals.length} mês{totals.length !== 1 ? "es" : ""} no recorte</span>
+      </div>
+      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+        <MonthlyStackedBarChart title="Evolução mensal por produto" rows={productRows} dimension="segmento" rentabilizacao seriesFilter={series.product} />
+        <MonthlyStackedBarChart title="Evolução mensal por canal" rows={channelRows} dimension="canal" rentabilizacao seriesFilter={series.channel} />
+      </div>
+      <MonthlyResultsTable rows={totals} rentabilizacao />
     </div>
   );
 }
 
-function Daily({ rows, lastSourceDate }: { rows: CrmDispatchRow[]; lastSourceDate: string | null }) {
-  const months = monthSpan(rows);
+function Daily({ activities, filters, setFilters, months, lastSourceDate }: ViewProps & { months: string[]; lastSourceDate: string | null }) {
   const [month, setMonth] = useState(months[months.length - 1] ?? "");
-  const [metric, setMetric] = useState<SeriesMetric>("dispatches");
-  const [by, setBy] = useState<"product" | "channel" | "group">("product");
-  const [day, setDay] = useState("");
+  const [accumulated, setAccumulated] = useState(false);
   useEffect(() => {
     if (!months.includes(month)) setMonth(months[months.length - 1] ?? "");
-  }, [months.join(","), month]);
-  const monthRows = rows.filter((r) => r.month === month);
-  const groups = [...new Set(rows.map((r) => seriesKeyOf(r, by)))].sort();
-  const byDay = groupCrm(monthRows, (r) => r.date!);
-  const days = month ? daysOfMonth(month).filter((d) => !lastSourceDate || d <= lastSourceDate) : [];
-  const data = days.map((d) => {
-    const list = byDay.get(d) ?? [];
-    return { day: d.slice(8), ...Object.fromEntries(groups.map((g) => [g, seriesValue(summarizeCrm(list.filter((r) => seriesKeyOf(r, by) === g)), metric)])) };
-  });
-  const tableRows = days.filter((d) => byDay.has(d)).map((d) => ({ d, s: summarizeCrm(byDay.get(d)!) }));
+  }, [months, month]);
+  const data = useMemo(() => toCalendar(activities.filter((a) => toCalendarKey(a).startsWith(month))), [activities, month]);
+  const productRaw = useMemo(() => aggregateDailyByDimension(data, "segmento"), [data]);
+  const channelRaw = useMemo(() => aggregateDailyByDimension(data, "canal"), [data]);
+  const productRows = useMemo(() => (accumulated ? accumulateDailyDimensionRows(productRaw) : productRaw), [accumulated, productRaw]);
+  const channelRows = useMemo(() => (accumulated ? accumulateDailyDimensionRows(channelRaw) : channelRaw), [accumulated, channelRaw]);
+  const series = useSeriesFilters({ filters, setFilters });
+  const days = new Set(Object.keys(data)).size;
   return (
     <div className="space-y-6">
-      <ReportTimeSeriesChart
-        title={`Diário de ${month || "—"}`}
-        kicker="Comunicação CRM"
-        data={data}
-        xKey="day"
-        labelPrefix="Dia"
-        series={groups}
-        formatValue={formatSeries(metric)}
-        controls={
-          <>
-            <select aria-label="Mês do diário" className={select} value={month} onChange={(e) => { setMonth(e.target.value); setDay(""); }}>
-              {months.map((m) => (
-                <option key={m} value={m}>{m}{isPartialMonth(m, lastSourceDate) ? " (parcial)" : ""}</option>
-              ))}
-            </select>
-            <MetricSwitch value={metric} onChange={setMetric} />
-            <select aria-label="Quebrar série por" className={select} value={by} onChange={(e) => setBy(e.target.value as typeof by)}>
-              <option value="product">Por produto</option>
-              <option value="channel">Por canal</option>
-              <option value="group">Por grupo</option>
-            </select>
-          </>
-        }
-        description="Dia pela Data de Disparo no fuso de São Paulo. Dias sem disparo aparecem zerados em Disparos; as demais medidas ficam vazias."
-      />
-      <ReportDataTable
-        title="Dias com disparo"
-        kicker="Clique no dia para ver jornadas e Activity Names"
-        rows={tableRows}
-        columns={summaryColumns<{ d: string; s: CrmSummary }>((r) => r.s)}
-        rowKey={(r) => r.d}
-        firstLabel="Dia"
-        firstValue={(r) => (
-          <button type="button" className="font-semibold text-cyan-700 underline" onClick={() => setDay(r.d === day ? "" : r.d)}>
-            {formatCrmDate(r.d)}
-          </button>
-        )}
-        csvName="seguros-crm-diario.csv"
-        minWidth={1100}
-      />
-      {day && <DrillTable rows={monthRows.filter((r) => r.date === day)} title={`Jornadas e Activity Names de ${formatCrmDate(day)}`} />}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-xs text-slate-400">{days} dia{days !== 1 ? "s" : ""} com disparo</span>
+        <ReportDailyModeControl accumulated={accumulated} onChange={setAccumulated} />
+        <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Mês</span>
+        <select aria-label="Mês do diário" className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm" value={month} onChange={(e) => setMonth(e.target.value)}>
+          {months.map((m) => (
+            <option key={m} value={m}>{m}{isPartialMonth(m, lastSourceDate) ? " (parcial)" : ""}</option>
+          ))}
+        </select>
+      </div>
+      {days === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">Nenhum dado diário disponível para os filtros atuais.</div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+          <DailyStackedBarChart title={accumulated ? "Evolução diária acumulada por produto" : "Evolução diária por produto"} rows={productRows} dimension="segmento" rentabilizacao accumulated={accumulated} seriesFilter={series.product} />
+          <DailyStackedBarChart title={accumulated ? "Evolução diária acumulada por canal" : "Evolução diária por canal"} rows={channelRows} dimension="canal" rentabilizacao accumulated={accumulated} seriesFilter={series.channel} />
+        </div>
+      )}
     </div>
   );
 }
+
+const toCalendarKey = (a: Activity) =>
+  `${a.dataDisparo.getFullYear()}-${String(a.dataDisparo.getMonth() + 1).padStart(2, "0")}-${String(a.dataDisparo.getDate()).padStart(2, "0")}`;
 
 function Sources({ load }: { load: CrmLoad }) {
   const all = load.rows;
@@ -398,6 +388,7 @@ function Sources({ load }: { load: CrmLoad }) {
   );
 }
 
+
 export function InsuranceCrmWorkspace() {
   const [view, setView] = useState<ReportView | "sources">("performance");
   const [load, setLoad] = useState<CrmLoad | null>(null);
@@ -414,6 +405,8 @@ export function InsuranceCrmWorkspace() {
   }, []);
   const rows = useMemo(() => (load ? filterCrmRows(load.rows, filters) : []), [load, filters]);
   const summary = useMemo(() => summarizeCrm(rows), [rows]);
+  const activities = useMemo(() => rows.map(toActivity), [rows]);
+  const total = useMemo(() => computeRow(activities, "Total"), [activities]);
   const lastSourceDate = useMemo(
     () => (load ? summarizeCrm(filterCrmRows(load.rows, { product: "all", group: "all", channel: "all", from: null, to: null })).lastDate : null),
     [load],
@@ -444,20 +437,20 @@ export function InsuranceCrmWorkspace() {
         }
         description={
           <>
-            Acompanhamento de comunicação CRM · {filters.product === "all" ? "Mulher e Residencial" : crmProductName(filters.product)} ·{" "}
-            {summary.firstDate ? `${formatCrmDate(summary.firstDate)} a ${formatCrmDate(summary.lastDate)}` : "sem disparos no recorte"} · resultado
-            comercial na próxima fase
+            {formatCrmNumber(summary.dispatches)} disparos analisados · {filters.product === "all" ? "Mulher e Residencial" : crmProductName(filters.product)} · comunicação CRM, resultado comercial na próxima fase
+            <span className="ml-2 opacity-70">· {summary.firstDate ? `${formatCrmDate(summary.firstDate)} – ${formatCrmDate(summary.lastDate)}` : "sem disparos no recorte"}</span>
           </>
         }
         summaryStrip={
           load && view !== "sources" ? (
             <ReportKpiStrip
               items={[
-                { label: "Disparos", value: formatCrmNumber(summary.dispatches) },
-                { label: "Base entregue", value: <Covered c={summary.delivered} /> },
-                { label: "Aberturas", value: <Covered c={summary.opens} /> },
-                { label: "Custo de canal (estimado)", value: <Covered c={summary.channelCost} money /> },
-              ]}
+                { label: "Base Enviada", value: fmtN(total.baseEnviada) },
+                { label: "Base Entregue", value: fmtN(total.baseEntregue) },
+                { label: "Aberturas", value: fmtN(total.aberturas) },
+                { label: "Cliques", value: fmtN(total.cliques) },
+                { label: "Custo Total", value: fmtBRL(total.custoTotal) },
+              ].map((kpi) => ({ label: kpi.label, value: <MetricValue value={kpi.value} current={0} previous={0} align="center" strong valueClassName="text-xl text-slate-800" /> }))}
             />
           ) : null
         }
@@ -512,9 +505,9 @@ export function InsuranceCrmWorkspace() {
               Última data de disparo na fonte: <strong>{formatCrmDate(lastSourceDate)}</strong>
             </span>
           </div>
-          {view === "performance" && <Overview rows={rows} summary={summary} lastSourceDate={lastSourceDate} />}
-          {view === "monthly" && <Monthly rows={rows} lastSourceDate={lastSourceDate} />}
-          {view === "daily" && <Daily rows={rows} lastSourceDate={lastSourceDate} />}
+          {view === "performance" && <Overview activities={activities} filters={filters} setFilters={set} />}
+          {view === "monthly" && <Monthly activities={activities} filters={filters} setFilters={set} />}
+          {view === "daily" && <Daily activities={activities} filters={filters} setFilters={set} months={monthSpan(rows)} lastSourceDate={lastSourceDate} />}
           {view === "sources" && <Sources load={load} />}
         </>
       )}
