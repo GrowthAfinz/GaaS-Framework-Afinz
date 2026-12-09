@@ -149,6 +149,8 @@ export async function insuranceRole() {
     .select("role,active")
     .eq("user_id", user.id)
     .maybeSingle();
+  // Projeto sem o controle de acesso do Report Live (contingência): sem papel comercial.
+  if (error && (error.code === "PGRST205" || /report_live_memberships/.test(error.message))) return "none";
   if (error) throw error;
   return data?.active ? (data.role as string) : "none";
 }

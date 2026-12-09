@@ -7,7 +7,7 @@ import { SetPasswordView } from './components/SetPasswordView';
 
 import { ResultadosView } from './components/ResultadosView';
 import { RelatorioView } from './components/RelatorioView';
-import { InsuranceWorkspace } from './components/insurance/InsuranceWorkspace';
+import { InsuranceCrmWorkspace } from './components/insurance/InsuranceCrmWorkspace';
 import { OfferPoolsWorkspace } from './components/pool-visa/OfferPoolsWorkspace';
 import { GrowthLearningWorkspace } from './components/growth-learning/GrowthLearningWorkspace';
 import { readTabFromSearch } from './services/tabNavigation';
@@ -537,7 +537,7 @@ function App() {
                 </PageTransition>
               )}
               {activeTab === 'relatorio-seguros' && (
-                <PageTransition><div className="p-4 md:p-6"><InsuranceWorkspace /></div></PageTransition>
+                <PageTransition><div className="p-4 md:p-6"><InsuranceCrmWorkspace /></div></PageTransition>
               )}
               {activeTab === 'relatorio-pool-visa' && (
                 <PageTransition><div className="p-4 md:p-6"><OfferPoolsWorkspace /></div></PageTransition>
