@@ -161,13 +161,16 @@ export function ReportWorkspaceHeader({
 
 export function ReportKpiStrip({
   items,
+  columns = 4,
 }: {
   items: { label: string; value: ReactNode }[];
+  /** Colunas no desktop; o padrão segue o Relatórios | Aquisição. */
+  columns?: 4 | 5;
 }) {
   return (
     <div
       data-report-component="kpi-strip"
-      className="grid grid-cols-2 divide-x divide-slate-200 border-x border-b border-slate-200 bg-white md:grid-cols-4"
+      className={`grid grid-cols-2 divide-x divide-slate-200 border-x border-b border-slate-200 bg-white ${columns === 5 ? "md:grid-cols-5" : "md:grid-cols-4"}`}
     >
       {items.map((kpi) => (
         <div key={kpi.label} className="px-6 py-3 text-center">
