@@ -21,18 +21,24 @@ const COLUMNS =
 
 /** Leitura somente: CRM de Seguros já classificado pela view (uma linha por ID da fonte). */
 export async function fetchInsuranceCrm(): Promise<CrmLoad> {
-  const raws: Record<string, unknown>[] = [];
+  // A view é recalculada a cada página; ler as páginas em paralelo corta o tempo de abertura.
   const pageSize = 1000;
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
-      .from("insurance_crm_dispatches")
-      .select(COLUMNS)
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
+  const head = await supabase.from("insurance_crm_dispatches").select("id", { count: "exact", head: true });
+  if (head.error) throw new Error(`Não foi possível ler o CRM de Seguros: ${head.error.message}`);
+  const pages = Math.max(1, Math.ceil((head.count ?? 0) / pageSize) + 1);
+  const results = await Promise.all(
+    Array.from({ length: pages }, (_, i) =>
+      supabase
+        .from("insurance_crm_dispatches")
+        .select(COLUMNS)
+        .order("id", { ascending: true })
+        .range(i * pageSize, (i + 1) * pageSize - 1),
+    ),
+  );
+  const raws: Record<string, unknown>[] = [];
+  for (const { data, error } of results) {
     if (error) throw new Error(`Não foi possível ler o CRM de Seguros: ${error.message}`);
-    const page = (data ?? []) as unknown as Record<string, unknown>[];
-    raws.push(...page);
-    if (page.length < pageSize) break;
+    raws.push(...((data ?? []) as unknown as Record<string, unknown>[]));
   }
   const ids = new Set<string>();
   for (const r of raws) {
