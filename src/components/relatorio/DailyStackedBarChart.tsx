@@ -30,6 +30,8 @@ interface DailyStackedBarChartProps {
   rows: DailyDimensionRow[];
   dimension: DailyDimension;
   rentabilizacao?: boolean;
+  /** Filtro local de série (em vez do filtro global da aquisição), para relatórios com fonte própria. */
+  seriesFilter?: { active: string[]; onChange: (next: string[]) => void };
   accumulated?: boolean;
 }
 
@@ -89,7 +91,7 @@ function lowVolumeZoomConfig(values: number[]): { available: boolean; ceiling: n
   return { available: true, ceiling: Math.max(1, Math.ceil(median * 1.5)) };
 }
 
-export const DailyStackedBarChart: React.FC<DailyStackedBarChartProps> = ({ title, rows, dimension, rentabilizacao = false, accumulated = false }) => {
+export const DailyStackedBarChart: React.FC<DailyStackedBarChartProps> = ({ title, rows, dimension, rentabilizacao = false, accumulated = false, seriesFilter }) => {
   const [pinnedMetrics, setPinnedMetrics] = useState<MetricKey[]>(
     rentabilizacao ? DEFAULT_ENGAGEMENT_PINNED_METRICS : DEFAULT_PINNED_METRICS,
   );
@@ -106,8 +108,8 @@ export const DailyStackedBarChart: React.FC<DailyStackedBarChartProps> = ({ titl
   const isStackable = !isMultiMetric && !NON_STACKABLE_MONTHLY_METRICS.has(activeMetrics[0]);
 
   const activeGlobalValues = useMemo(
-    () => (dimension === 'segmento' ? globalFilters.segmentos : globalFilters.canais),
-    [dimension, globalFilters.segmentos, globalFilters.canais],
+    () => seriesFilter ? seriesFilter.active : ((dimension === 'segmento' ? globalFilters.segmentos : globalFilters.canais)),
+    [seriesFilter, dimension, globalFilters.segmentos, globalFilters.canais],
   );
 
   useEffect(() => {
@@ -124,6 +126,7 @@ export const DailyStackedBarChart: React.FC<DailyStackedBarChartProps> = ({ titl
     if (label === SERASA_SEGMENT_LABEL) return;
     const isActive = activeGlobalValues.length === 1 && activeGlobalValues[0] === label;
     const next = isActive ? [] : [label];
+    if (seriesFilter) { seriesFilter.onChange(next); setFocusedSeries(next.length > 0 ? label : null); return; }
     if (dimension === 'segmento') {
       setGlobalFilters({ segmentos: next });
     } else {
@@ -133,6 +136,7 @@ export const DailyStackedBarChart: React.FC<DailyStackedBarChartProps> = ({ titl
   };
 
   const handleClearFilter = () => {
+    if (seriesFilter) { seriesFilter.onChange([]); setFocusedSeries(null); return; }
     if (dimension === 'segmento') {
       setGlobalFilters({ segmentos: [] });
     } else {
