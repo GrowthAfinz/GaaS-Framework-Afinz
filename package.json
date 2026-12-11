@@ -61,7 +61,7 @@
     "canvas-confetti": "^1.9.3",
     "clsx": "^2.1.1",
     "date-fns": "^2.30.0",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "exceljs": "^4.4.0",
     "fflate": "0.8.3",
     "framer-motion": "^12.29.2",
