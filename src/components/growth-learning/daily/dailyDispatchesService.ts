@@ -22,6 +22,10 @@ export interface DailyDispatch {
   partner: string;
   segment: string;
   offer: string;
+  subgroup: string;
+  promo: string;
+  order: string;
+  templateId: string | null | undefined;
   status: string;
   time: string;
   vintage: string;
@@ -49,8 +53,8 @@ interface MappingData {
 type Raw = Record<string, unknown> & { id: string };
 
 const COLUMNS = [
-  'id', 'jornada', 'BU', 'Canal', 'status', 'updated_at', 'Parceiro', 'Segmento', 'Oferta', 'Safra', 'Abertura', 'Cliques', 'Propostas', 'Aprovados',
-  '"Activity name / Taxonomia"', '"Data de Disparo"', '"Horário de Disparo"', '"Base Acionável"', '"Cartões Gerados"',
+  'id', 'jornada', 'BU', 'Canal', 'status', 'updated_at', 'Parceiro', 'Segmento', 'Subgrupos', 'Oferta', 'Promocional', 'Safra', 'Abertura', 'Cliques', 'Propostas', 'Aprovados',
+  '"Activity name / Taxonomia"', '"Data de Disparo"', '"Horário de Disparo"', '"Base Acionável"', '"Cartões Gerados"', '"Ordem de disparo"',
 ].join(',');
 const calendarDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' });
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
@@ -74,13 +78,20 @@ async function readDispatches(scope: DispatchScope, start: string, end: string, 
   const before = addDays(end, 2);
   const rows: Raw[] = [];
   let cursor: string | undefined;
+  let withTemplate = true;
   for (;;) {
-    let query = supabase.from(DISPATCH_SCOPES[scope].table).select(COLUMNS)
+    let query = supabase.from(DISPATCH_SCOPES[scope].table).select(withTemplate ? COLUMNS + ',template_id' : COLUMNS)
       .gte('Data de Disparo', after).lt('Data de Disparo', before).order('id').limit(500).abortSignal(signal);
     if (allowedBUs.length) query = query.in('BU', allowedBUs);
     if (cursor) query = query.gt('id', cursor);
     const { data, error } = await query.returns<Raw[]>();
-    if (error) throw error;
+    if (error) {
+      if (!cursor && withTemplate && ['42703', 'PGRST204'].includes(error.code) && error.message.includes('template_id')) {
+        withTemplate = false;
+        continue;
+      }
+      throw error;
+    }
     if (!data?.length) return rows;
     rows.push(...data);
     cursor = data[data.length - 1].id;
@@ -118,7 +129,9 @@ function dispatchResolver(mapping: MappingData) {
     return {
       id: row.id, day, scope, journey, activity, channel: normalizeFrameworkChannel(row.Canal) || 'Sem canal',
       bu: normalizeBU(row.BU), partner: text(row.Parceiro), segment: text(row.Segmento),
-      offer: text(row.Oferta), status: text(row.status), time: text(row['Horário de Disparo']), vintage: text(row.Safra),
+      offer: text(row.Oferta), subgroup: text(row.Subgrupos), promo: text(row.Promocional),
+      order: row['Ordem de disparo'] == null ? '' : String(row['Ordem de disparo']).trim(),
+      templateId: 'template_id' in row ? text(row.template_id) || null : undefined, status: text(row.status), time: text(row['Horário de Disparo']), vintage: text(row.Safra),
       updatedDay: dispatchDay(row.updated_at),
       kind: /opt.?out|resposta.*sem.interesse/.test(name) ? 'Resposta de opt-out' : 'Demais activities',
       campaignId: campaign && candidate ? candidate : '', campaign, group,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadDailyDispatches } from './dailyDispatchesService';
-import { groupDailyDispatches, sourceSum } from './DailyDispatches';
+import { dispatchFacet, groupDispatchDays, sourceSum } from './dailyDispatchesModel';
 
 type RecordRow = Record<string, unknown>;
 const db = vi.hoisted(() => ({
@@ -54,7 +54,9 @@ describe('Visão Daily Disparos', () => {
 
     expect(db.limits).toContain('activities:0500');
     expect(result.rows).toHaveLength(502);
-    expect(groupDailyDispatches(result.rows).map(group => group.rows.length)).toEqual([501, 1]);
+    const campaign = groupDispatchDays(result.rows).get('2026-12-03')?.campaigns.get('unmapped');
+    expect(campaign?.journeys.size).toBe(2);
+    expect([...campaign!.journeys.values()].map(journey => journey.rows.length)).toEqual([501, 1]);
     expect(result.rows.every(item => item.mapping === 'A classificar')).toBe(true);
   });
 
@@ -77,5 +79,13 @@ describe('Visão Daily Disparos', () => {
 
     expect(result.failed).toEqual(['rentabilizacao']);
     expect(result.rows[0]).toMatchObject({ campaign: 'Vínculo aprovado', mapping: 'Campanha' });
+  });
+  it('exposes the extra fields and distinguishes template absence from a missing source column', async () => {
+    db.rows.activities = [row(1, { Subgrupos: 'N/A', Promocional: 'Copa', Oferta: 'Vibe', 'Ordem de disparo': 0, template_id: 'tpl' }),
+      row(2, { template_id: null })];
+    db.rows.rentabilizacao_activities = [row(1)];
+    const result = await load();
+    expect(result.rows[0]).toMatchObject({ subgroup: 'N/A', promo: 'Copa', offer: 'Vibe', order: '0' });
+    expect(result.rows.map(item => dispatchFacet(item, 'template').key)).toEqual(['filled', 'empty', 'unavailable']);
   });
 });

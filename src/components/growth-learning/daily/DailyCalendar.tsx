@@ -6,6 +6,7 @@ import {
   type B2cDay, type CrmCell, type DailyEntry, type DailyPartner, type DailyProject, type ResultValue,
 } from './dailyModel';
 import { tint } from './DailyPopovers';
+import { sourceSum, type DailyDispatchState } from './dailyDispatchesModel';
 
 /** Tópicos = o que andou em cada projeto; Resultados = emissões do dia agrupadas (decisão de 16/11/2026). */
 export type CalendarMode = 'topics' | 'dispatches' | 'results';
@@ -22,6 +23,7 @@ export function CalendarModeSwitch({ mode, onMode }: { mode: CalendarMode; onMod
 }
 export interface DayPin { day: string; projectId: string }
 interface Props {
+  dispatch?: DailyDispatchState;
   y: number; m: number; today: string; selected: string; entries: DailyEntry[];
   projects: Map<string, DailyProject>; partners: DailyPartner[]; partnerFilter: string[];
   b2c: Map<string, B2cDay>; crm: Map<string, CrmCell[]>; mode: CalendarMode; compact: boolean; hoverProject: string | null; pin: DayPin | null;
@@ -63,6 +65,9 @@ export function DailyCalendar(p: Props) {
   }, [p.entries, p.partners]);
   const month = `${p.y}-${String(p.m).padStart(2, '0')}`;
   const results = p.mode === 'results';
+  const dispatch = p.dispatch;
+  const topics = !results && !dispatch;
+  const dispatchBase = dispatch ? sourceSum(dispatch.filtered, 'base') : null;
   const only = useMemo(() => {
     if (!p.partnerFilter.length) return null;
     return new Set(p.partners.filter(x => p.partnerFilter.includes(x.key) && x.crm_key).map(x => x.crm_key as string));
@@ -132,7 +137,7 @@ export function DailyCalendar(p: Props) {
         <h3 style={{ width: 170, textAlign: 'center', textTransform: 'capitalize' }}>{MONTHS[p.m - 1]} {p.y}</h3>
         <button className="dv-ib" aria-label="Próximo mês" onClick={() => p.onMonth(1)}><ChevronRight /></button>
         <button className="cs-btn" style={{ height: 26, fontSize: 11.5 }} onClick={() => p.onMonth('today')}>Hoje</button>
-        <span className="dv-n">{total} registros</span>
+        <span className="dv-n">{dispatch ? dispatch.loading ? 'Carregando' : dispatch.error ? 'Fonte indisponível' : fmtInt(dispatch.filtered.length) + ' registros CRM' : total + ' registros'}</span>
         <span className="cs-grow" style={{ flex: 1 }} />
         <span style={{ fontSize: 11, color: '#64748b' }}>Visualização:</span>
         <CalendarModeSwitch mode={p.mode} onMode={p.onMode} />
@@ -147,21 +152,37 @@ export function DailyCalendar(p: Props) {
           return week.map((day, i) => {
             const inMonth = monthKey(day) === month, ps = present[i], wd = i;
             const extra = Math.max(0, ps.length - shown.length);
-            const pinnedDay = p.pin?.day === day;
+            const pinnedDay = topics && p.pin?.day === day;
+            const campaigns = inMonth && dispatch ? [...(dispatch.days.get(day)?.campaigns.values() ?? [])] : [];
+            const limit = p.compact ? 2 : maxRows;
             return (
               <div key={day} role="button" tabIndex={0} className={`dv-day${wd === 0 || wd === 6 ? ' we' : ''}${!inMonth ? ' out' : ''}${day === p.selected ? ' sel' : ''}${day === p.dropDay ? ' drop' : ''}${pinnedDay ? ' pinday' : ''}`}
-                onClick={() => p.onSelectDay(day)}
+                onClick={() => { if (!dispatch || inMonth) p.onSelectDay(day); }}
                 onDoubleClick={e => {
-                  if (!results && !(e.target as HTMLElement).closest('button, a, input')) p.onAddDay?.(day, e.currentTarget);
+                  if (topics && !(e.target as HTMLElement).closest('button, a, input')) p.onAddDay?.(day, e.currentTarget);
                 }}
-                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.onSelectDay(day); } }}
-                onMouseMove={e => p.onHoverDay(!results && ps.length ? day : null, e)} onMouseLeave={() => p.onHoverDay(null)}
-                onDragOver={e => p.onDragOverDay(day, e)} onDrop={e => p.onDropDay(day, e)}>
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!dispatch || inMonth) p.onSelectDay(day); } }}
+                onMouseMove={e => p.onHoverDay(topics && ps.length ? day : null, e)} onMouseLeave={() => p.onHoverDay(null)}
+                onDragOver={topics ? e => p.onDragOverDay(day, e) : undefined} onDrop={topics ? e => p.onDropDay(day, e) : undefined}>
                 <div className="dv-dhd">
                   <span className={`dv-dn${day === p.today ? ' today' : !inMonth ? ' out' : ''}`}>{Number(day.slice(8))}</span>
-                  {!results && day > p.today && ps.length > 0 && <span className="dv-plan">planejado</span>}
+                  {topics && day > p.today && ps.length > 0 && <span className="dv-plan">planejado</span>}
                 </div>
-                {results ? (inMonth ? renderResults(day) : null) : (
+                {dispatch ? (
+                  <>
+                    {campaigns.slice(0, limit).map(campaign => (
+                      <div className="dv-slot" key={campaign.key} style={{ ['--bc' as string]: campaign.color }}>
+                        <button type="button" className={'dv-pb' + (dispatch.chosenDay === day && dispatch.chosenCampaign === campaign.key ? ' pin' : '')}
+                          style={{ ...tint(campaign.color, 16), borderLeft: '3px solid ' + campaign.color }}
+                          onClick={event => { event.stopPropagation(); dispatch.chooseDay(day, campaign.key); }}
+                          title={campaign.label + ' · ' + campaign.journeys.size + (campaign.journeys.size === 1 ? ' jornada' : ' jornadas')}>
+                          <span>{campaign.label}</span><span className="dv-dispatch-chip-count">{fmtInt(campaign.journeys.size)}</span>
+                        </button>
+                      </div>
+                    ))}
+                    {campaigns.length > limit && <div className="dv-more">+{campaigns.length - limit} {campaigns.length - limit === 1 ? 'campanha' : 'campanhas'}</div>}
+                  </>
+                ) : results ? (inMonth ? renderResults(day) : null) : (
                   <>
                     {shown.map((row, ri) => {
                       const pid = row[i];
@@ -193,7 +214,13 @@ export function DailyCalendar(p: Props) {
         })}
       </div>
       <div className="dv-calleg">
-        {results ? (
+        {dispatch ? (
+          <>
+            {dispatchBase?.value != null && <span className="dv-mt"><b>{fmtInt(dispatchBase.value)}</b> Base acionável{dispatchBase.partial ? ' · parcial' : ''}</span>}
+            <span>O contador de cada chip indica jornadas no dia</span>
+            {dispatch.updatedDay && <span className="grow">Atualização dos registros {dispatch.updatedDay.split('-').reverse().join('/')}</span>}
+          </>
+        ) : results ? (
           <>
             {monthTotals.map(([key, s]) => <span key={key} className={`dv-mt${s.total ? ' tot' : ''}`}><b>{fmtInt(s.value)}</b>{s.label}</span>)}
             {!monthTotals.length && <span>Sem resultado registrado neste mês.</span>}

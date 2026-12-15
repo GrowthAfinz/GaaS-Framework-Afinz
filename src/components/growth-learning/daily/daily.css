@@ -414,3 +414,17 @@ button.dv-ktag small{font-weight:600;opacity:.7}
 .dv-topic-date{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:8px 12px;color:#475569;font-size:12px;font-weight:600}
 .dv-pop .dv-topic-date input[type=date],.dv-draft .dv-topic-date input[type=date]{width:auto;max-width:100%;height:30px;padding:0 6px;border:1px solid var(--cs-line);border-radius:6px;background:#fff;color:var(--cs-ink);font:inherit}
 .dv-draft .dv-topic-date{padding:0 0 6px}
+
+/* Disparos na mesma malha e no mesmo painel de registros da Visão Daily */
+.dv-dispatch-chip-count{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
+.dv-dispatch-day{width:100%;border:0;border-bottom:1px solid #eef2f6;text-align:left}
+.dv-dispatch-branch{margin:0 0 0 12px;border-bottom:1px solid #eef2f6}
+.dv-dispatch-branch>summary{padding:7px 10px;cursor:pointer;font-size:12px;color:#334155;overflow-wrap:anywhere}
+.dv-dispatch-branch>summary:hover{background:#f8fafc}
+.dv-dispatch-branch>summary>span:last-child{margin-left:7px;font-size:11px;color:#64748b}
+.dv-dispatch-journey{margin-left:15px}
+.dv-dispatch-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;padding:3px 0;color:#526477;font-size:11px;overflow-wrap:anywhere}
+.dv-dispatch-journey>.dv-dispatch-meta{padding-left:12px}
+.dv-dispatch-activity{margin-left:11px;overflow-wrap:anywhere}
+.dv-dispatch-activity strong{font-size:12px;color:#334155}
+.dv-tools-r .dv-fp select{max-width:130px;background:#fff;font:inherit;color:inherit}

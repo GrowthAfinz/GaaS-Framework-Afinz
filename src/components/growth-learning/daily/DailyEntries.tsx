@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import {
   ArrowDownUp, CalendarRange, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CornerDownRight, Ellipsis, History, LayoutList,
@@ -13,10 +13,13 @@ import { Avatar, tint } from './DailyPopovers';
 import type { DayPin } from './DailyCalendar';
 import type { DailyWork } from './dailyService';
 import { StatusPill } from './DailyKanban';
+import { DailyDispatchEntries } from './DailyDispatchEntries';
+import type { DailyDispatchState } from './dailyDispatchesModel';
 
 /** Rascunho de registro. "Continuar no próximo dia útil" leva os vínculos e o BU/parceiro (é o mesmo trabalho). */
 export interface Draft { day: string; projectId: string; workIds?: string[]; partnerKeys?: string[] }
 interface Props {
+  dispatch?: DailyDispatchState;
   groups: EntryGroup[]; group: DailyGroup; sort: DailySort; view: DailyView; filters: DailyFilters; shown: number; total: number;
   onDraftDayChange: (day: string) => void;
   monthsLoaded: string[]; prevMonth: string | null; isCollapsed: (key: string) => boolean; today: string; canEdit: boolean; draft: Draft | null;
@@ -88,6 +91,13 @@ function DraftRow({ draft, project, color, onSave, onCancel, onDayChange }: { dr
 
 export function DailyEntries(p: Props) {
   const listRef = useRef<HTMLDivElement>(null);
+  const [expansion, setExpansion] = useState({ open: false, revision: 0 });
+  const expandAll = (open: boolean) => {
+    if (p.dispatch) {
+      p.dispatch.changeRange(p.dispatch.range);
+      setExpansion(previous => ({ open, revision: previous.revision + 1 }));
+    } else p.onAll(!open);
+  };
   useEffect(() => {
     if (!p.scrollToDay) return;
     const list = listRef.current, el = list?.querySelector<HTMLElement>(`[data-day="${p.scrollToDay}"]`);
@@ -172,12 +182,15 @@ export function DailyEntries(p: Props) {
     <section className="dv-P" style={{ ['--pacc' as string]: '#7c3aed', width: 640 }} data-nopan data-mini="#7c3aed">
       <div className="dv-Ph">
         <span className="dv-Pic"><NotebookPen /></span>
-        <h3>Registros</h3>
-        <span className="dv-n">{p.shown} {p.shown === 1 ? 'registro' : 'registros'}</span>
+        <h3>{p.dispatch ? 'Disparos do CRM' : 'Registros'}</h3>
+        <span className="dv-n">{p.dispatch
+          ? p.dispatch.loading ? 'Carregando' : p.dispatch.error ? 'Indisponível' : plural(p.dispatch.filtered.length, 'registro', 'registros')
+          : plural(p.shown, 'registro', 'registros')}</span>
         <span style={{ flex: 1 }} />
-        <button className="dv-ib" title="Expandir todos" onClick={() => p.onAll(false)}><ChevronsUpDown /></button>
-        <button className="dv-ib" title="Recolher todos" onClick={() => p.onAll(true)}><ChevronsDownUp /></button>
+        <button className="dv-ib" title="Expandir todos" onClick={() => expandAll(true)}><ChevronsUpDown /></button>
+        <button className="dv-ib" title="Recolher todos" onClick={() => expandAll(false)}><ChevronsDownUp /></button>
       </div>
+      {p.dispatch ? <DailyDispatchEntries dispatch={p.dispatch} today={p.today} expansion={expansion} /> : <>
       <div className="dv-tools">
         <div className="dv-seg" role="tablist" aria-label="Período dos registros">
           {VIEWS.map(([k, label, icon]) => <button key={k} role="tab" aria-selected={p.view === k} className={p.view === k ? 'on' : ''} onClick={() => p.onView(k)}>{icon}{label}</button>)}
@@ -259,6 +272,7 @@ export function DailyEntries(p: Props) {
           {p.prevMonth ? null : <span>Início do histórico.</span>}
         </div>
       </div>
+      </>}
     </section>
   );
 }
