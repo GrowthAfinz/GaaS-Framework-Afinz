@@ -24,7 +24,7 @@ import { loadEntry,
   type DailyInitiative, type DailyWork, type EntryLite,
 } from './dailyService';
 import { DailyCalendar, type CalendarMode, type DayPin } from './DailyCalendar';
-import { DailyDispatches } from './DailyDispatches';
+import { useDailyDispatches } from './dailyDispatchesModel';
 import { DailyDayModal } from './DailyDayModal';
 import { DailyKanbanModal, WorkPicker, boardName, dailyBoards, statusLabel } from './DailyKanban';
 import { workspaceLabel, type Workspace } from '../development/workModel';
@@ -76,6 +76,8 @@ export function DailyWorkspace() {
   const [earliest, setEarliest] = useState<string | null>(null);
   const [fresh, setFresh] = useState<{ b2c: string | null; crm: string | null }>({ b2c: null, crm: null });
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
+  const showDispatches = prefs.mode === 'dispatches';
+  const dispatch = useDailyDispatches(showDispatches, ym.y, ym.m, today);
   const [filters, setFilters] = useState<DailyFilters>(emptyDailyFilters);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [allCollapsed, setAllCollapsed] = useState(true);
@@ -592,11 +594,7 @@ export function DailyWorkspace() {
     window.setTimeout(() => vp.fit(), 120);
   };
 
-  if (prefs.mode === 'dispatches') return (
-    <DailyDispatches y={ym.y} m={ym.m} today={today} onMonth={moveMonth} onMode={mode => setPrefs(p => ({ ...p, mode }))} />
-  );
-
-  if (loadError) return <div className="cs-root" style={{ padding: 24, fontSize: 14 }}>{loadError} <button className="cs-btn" onClick={() => void reloadConfig()}>Tentar de novo</button></div>;
+  if (loadError && !showDispatches) return <div className="cs-root" style={{ padding: 24, fontSize: 14 }}>{loadError} <button className="cs-btn" onClick={() => void reloadConfig()}>Tentar de novo</button></div>;
 
   const tipEntries = tip ? calendarEntries.filter(e => e.day === tip.day) : [];
   const tipByProject = tipEntries.reduce<Map<string, DailyEntry[]>>((m, e) => m.set(e.project_id, [...(m.get(e.project_id) || []), e]), new Map());
@@ -614,7 +612,10 @@ export function DailyWorkspace() {
         <span className="cs-stat dv-hide-present" title="Última data com dado em cada fonte"><Database />{freshLabel}</span>
         <span className="cs-grow" />
         {cfg && !canEdit && <span className="cs-readonly">Somente leitura</span>}
-        <label className="cs-search dv-hide-present"><Search size={14} /><input type="search" placeholder="Buscar projeto ou registro" value={filters.q} onChange={e => setFilters(f => ({ ...f, q: e.target.value }))} /></label>
+        <label className="cs-search dv-hide-present"><Search size={14} /><input type="search" placeholder={showDispatches ? 'Buscar campanha, jornada ou activity' : 'Buscar projeto ou registro'}
+          aria-label={showDispatches ? 'Buscar campanha, jornada ou activity' : 'Buscar projeto ou registro'}
+          value={showDispatches ? dispatch.filters.search : filters.q}
+          onChange={e => showDispatches ? dispatch.setSearch(e.target.value) : setFilters(f => ({ ...f, q: e.target.value }))} /></label>
         <span className="dv-hide-present"><BoardColorButton /></span>
         <button className="cs-btn" onClick={togglePresent}><Presentation />{present ? 'Sair da apresentação' : 'Apresentar'}</button>
         {canEdit && <button className="cs-btn pri dv-hide-present" onClick={e => openAdd(selected || today, e.currentTarget)}><Plus />Novo tópico</button>}
@@ -670,17 +671,18 @@ export function DailyWorkspace() {
           </section>
 
           <div ref={calRef}>
-            <DailyCalendar y={ym.y} m={ym.m} today={today} selected={selected} entries={calendarEntries} projects={projects}
+            <DailyCalendar y={ym.y} m={ym.m} today={today} selected={showDispatches ? dispatch.chosenDay : selected} entries={calendarEntries} projects={projects}
               partners={cfg?.partners || []} partnerFilter={filters.partners} b2c={b2c} crm={crm} mode={prefs.mode} compact={prefs.compact} hoverProject={hoverProject} pin={pin}
-              onMonth={moveMonth} onMode={mode => setPrefs(p => ({ ...p, mode }))}
-              onSelectDay={day => { setPin(null); goToDay(day); }} onAddDay={canEdit ? openAdd : undefined} onTopic={openDay} onHoverProject={setHoverProject}
+              dispatch={showDispatches ? dispatch : undefined}
+              onMonth={delta => { if (showDispatches) dispatch.moveMonth(delta === 'today' ? today : ''); moveMonth(delta); }} onMode={mode => setPrefs(p => ({ ...p, mode }))}
+              onSelectDay={day => { if (showDispatches) dispatch.chooseDay(day); else { setPin(null); goToDay(day); } }} onAddDay={canEdit ? openAdd : undefined} onTopic={openDay} onHoverProject={setHoverProject}
               onHoverDay={(day, e) => { if (!dragging.current) setTip(day && e ? { day, x: toLocalPx(e.clientX), y: toLocalPx(e.clientY) } : null); }}
               canDrag={canEdit} dropDay={dropDay} onDragOverDay={overDay} onDropDay={dropOnDay} onDragEnd={endDrag}
               onDragBar={(pid, day, e) => startDrag(calendarEntries.filter(x => x.day === day && x.project_id === pid).map(x => x.id), day, e)} />
           </div>
 
           <div style={{ height: calHeight, display: 'flex' }}>
-            <DailyEntries groups={groups} group={prefs.group} sort={prefs.sort} view={prefs.view} filters={filters} shown={listEntries.length} total={inList.length}
+            <DailyEntries dispatch={showDispatches ? dispatch : undefined} groups={groups} group={prefs.group} sort={prefs.sort} view={prefs.view} filters={filters} shown={listEntries.length} total={inList.length}
               monthsLoaded={listMonths} prevMonth={prevMonth} isCollapsed={k => (collapsed[k] !== undefined ? collapsed[k] : allCollapsed)} today={today} canEdit={canEdit} draft={draft}
               projects={projects} frentes={frentes} partners={partners} tags={tags} people={people} b2c={b2c} filterLabels={filterLabels} campaigns={campaigns}
               scrollToDay={scrollTo?.day || null} flashKey={scrollTo?.key || 0}
