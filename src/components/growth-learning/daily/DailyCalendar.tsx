@@ -8,7 +8,18 @@ import {
 import { tint } from './DailyPopovers';
 
 /** Tópicos = o que andou em cada projeto; Resultados = emissões do dia agrupadas (decisão de 16/11/2026). */
-export type CalendarMode = 'topics' | 'results';
+export type CalendarMode = 'topics' | 'dispatches' | 'results';
+const CALENDAR_MODES = [
+  { id: 'topics', label: 'Tópicos', title: 'O que andou em cada projeto, dia a dia' },
+  { id: 'dispatches', label: 'Disparos', title: 'Jornadas e activities do CRM registradas no Supabase' },
+  { id: 'results', label: 'Resultados', title: 'Cartões CRM por parceiro e emissões totais B2C, dia a dia' },
+] as const;
+export function CalendarModeSwitch({ mode, onMode }: { mode: CalendarMode; onMode: (mode: CalendarMode) => void }) {
+  return <span className="dv-seg" role="group" aria-label="Visualização da Daily">
+    {CALENDAR_MODES.map(item => <button key={item.id} type="button" className={mode === item.id ? 'on' : ''}
+      aria-pressed={mode === item.id} onClick={() => onMode(item.id)} title={item.title}>{item.label}</button>)}
+  </span>;
+}
 export interface DayPin { day: string; projectId: string }
 interface Props {
   y: number; m: number; today: string; selected: string; entries: DailyEntry[];
@@ -124,10 +135,7 @@ export function DailyCalendar(p: Props) {
         <span className="dv-n">{total} registros</span>
         <span className="cs-grow" style={{ flex: 1 }} />
         <span style={{ fontSize: 11, color: '#64748b' }}>Visualização:</span>
-        <span className="dv-seg">
-          <button className={!results ? 'on' : ''} onClick={() => p.onMode('topics')} title="O que andou em cada projeto, dia a dia">Tópicos</button>
-          <button className={results ? 'on' : ''} onClick={() => p.onMode('results')} title="Cartões CRM por parceiro e emissões totais B2C, dia a dia">Resultados</button>
-        </span>
+        <CalendarModeSwitch mode={p.mode} onMode={p.onMode} />
       </div>
       <div className="dv-wd">{['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'].map(d => <span key={d}>{d}</span>)}</div>
       <div className="dv-cal">

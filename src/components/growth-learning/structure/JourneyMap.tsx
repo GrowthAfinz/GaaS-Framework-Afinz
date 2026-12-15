@@ -52,7 +52,7 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
       setReviewError(error instanceof Error ? error.message : 'Falha ao ler o arquivo.');
     }
   }
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('journey') || '');
   const [onlyGap, setOnlyGap] = useState(false);
   const [showIn, setShowIn] = useState(false);
   const [moves, setMoves] = useState<Map<string, string>>(new Map());

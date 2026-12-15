@@ -24,6 +24,7 @@ import { loadEntry,
   type DailyInitiative, type DailyWork, type EntryLite,
 } from './dailyService';
 import { DailyCalendar, type CalendarMode, type DayPin } from './DailyCalendar';
+import { DailyDispatches } from './DailyDispatches';
 import { DailyDayModal } from './DailyDayModal';
 import { DailyKanbanModal, WorkPicker, boardName, dailyBoards, statusLabel } from './DailyKanban';
 import { workspaceLabel, type Workspace } from '../development/workModel';
@@ -46,7 +47,7 @@ const readPrefs = (): Prefs => {
   // "metric" (Emissões B2C | Cartões CRM) virou "mode" (Tópicos | Resultados) em 16/11/2026.
   const { metric: _old, ...rest } = stored as Partial<Prefs> & { metric?: string };
   const prefs: Prefs = { ...DEFAULT_PREFS, ...rest, sort: DEFAULT_PREFS.sort };
-  if (prefs.mode !== 'topics' && prefs.mode !== 'results') prefs.mode = 'topics';
+  if (prefs.mode !== 'topics' && prefs.mode !== 'dispatches' && prefs.mode !== 'results') prefs.mode = 'topics';
   return prefs.view === 'mine' ? { ...prefs, view: 'all' } : prefs;
 };
 
@@ -590,6 +591,10 @@ export function DailyWorkspace() {
     if (!next && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     window.setTimeout(() => vp.fit(), 120);
   };
+
+  if (prefs.mode === 'dispatches') return (
+    <DailyDispatches y={ym.y} m={ym.m} today={today} onMonth={moveMonth} onMode={mode => setPrefs(p => ({ ...p, mode }))} />
+  );
 
   if (loadError) return <div className="cs-root" style={{ padding: 24, fontSize: 14 }}>{loadError} <button className="cs-btn" onClick={() => void reloadConfig()}>Tentar de novo</button></div>;
 
