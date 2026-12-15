@@ -62,10 +62,16 @@ export function sourceSum(rows: DailyDispatch[], key: 'base' | 'cards' | 'clicks
   return { value: observed ? total : null, partial: observed > 0 && observed < rows.length };
 }
 
+const TEMPLATE_STATES = {
+  filled: 'Preenchido',
+  empty: 'Não preenchido',
+  unavailable: 'Campo indisponível na origem',
+} as const;
+
 export function dispatchFacet(row: DailyDispatch, key: DispatchFacet) {
   if (key === 'template') {
-    if (row.templateId === undefined) return { key: 'unavailable', label: 'Campo indisponível na origem' };
-    return row.templateId ? { key: 'filled', label: 'Preenchido' } : { key: 'empty', label: 'Não preenchido' };
+    const state = row.templateId === undefined ? 'unavailable' : row.templateId ? 'filled' : 'empty';
+    return { key: state, label: TEMPLATE_STATES[state] };
   }
   if (key === 'campaignId') return { key: row.campaignId || '__without_campaign__', label: row.campaign || 'Sem campanha vinculada' };
   return { key: row[key] || '__missing__', label: row[key] || 'Sem informação' };
@@ -124,6 +130,8 @@ export function useDailyDispatches(enabled: boolean, y: number, m: number, today
   ), [data, scope, selectedBUs, isBULocked, lockedBUs]);
   const options = useMemo(() => {
     const map = new Map(DISPATCH_FILTERS.map(([key]) => [key, new Map<string, string>()] as const));
+    // O filtro continua disponível mesmo que o recorte ainda não tenha nenhum vínculo.
+    map.set('template', new Map(Object.entries(TEMPLATE_STATES)));
     for (const row of inScope) for (const [key] of DISPATCH_FILTERS) {
       const option = dispatchFacet(row, key);
       map.get(key)?.set(option.key, option.label);
