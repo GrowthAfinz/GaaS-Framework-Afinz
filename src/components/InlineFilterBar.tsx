@@ -477,6 +477,17 @@ export const InlineFilterBar: React.FC<InlineFilterBarProps> = ({
                     isPending={isPending}
                 />
 
+                <button
+                    type="button"
+                    aria-pressed={filters.ocultarOptOut === true}
+                    onClick={() => handleApplyPatch({ ocultarOptOut: !filters.ocultarOptOut })}
+                    disabled={isPending}
+                    title="Respostas automáticas a opt-out não contam no CAC nem recebem cartões. Ligado, elas também somem das contagens e listas."
+                    className={`ml-1 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition disabled:opacity-50 ${filters.ocultarOptOut ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+                >
+                    Ocultar opt-out
+                </button>
+
                 {hasActiveFilters && (
                     <div className="h-6 w-px bg-slate-200 mx-2" />
                 )}

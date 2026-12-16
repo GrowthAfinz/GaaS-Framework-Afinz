@@ -104,6 +104,7 @@ export const useAdvancedFilters = (
       bu: new Set(Array.isArray(filters?.bu) ? filters.bu : []),
       startMs: start ? normalizeDayStart(start).getTime() : null,
       endMs: end ? normalizeDayEnd(end).getTime() : null,
+      ocultarOptOut: filters?.ocultarOptOut === true,
     };
   }, [filters]);
 
@@ -119,6 +120,7 @@ export const useAdvancedFilters = (
           if (sel.parceiros.size > 0 && !sel.parceiros.has(activity.parceiro)) return false;
           if (sel.subgrupos.size > 0 && !sel.subgrupos.has(activity.subgrupo ?? '')) return false;
           if (sel.bu.size > 0 && !sel.bu.has(activity.bu)) return false;
+          if (sel.ocultarOptOut && activity.tipoLinha === 'resposta_optout') return false;
 
           const activityMs = (activity as any)._dataDisparoMs;
           // Datas inválidas (NaN) não são excluídas pelo período — mantém o
@@ -179,6 +181,7 @@ export const useAdvancedFilters = (
       const activityMs = (activity as any)._dataDisparoMs;
       const matchesStatic =
         (sel.bu.size === 0 || sel.bu.has(activity.bu)) &&
+        (!sel.ocultarOptOut || activity.tipoLinha !== 'resposta_optout') &&
         (sel.startMs === null || activityMs === undefined || activityMs >= sel.startMs) &&
         (sel.endMs === null || activityMs === undefined || activityMs <= sel.endMs);
 

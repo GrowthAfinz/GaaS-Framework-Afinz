@@ -67,6 +67,8 @@ export interface FilterState {
   subgrupos: string[];
   ofertas: string[];
   disparado: 'Sim' | 'Não' | 'Todos';
+  // Esconde as respostas de opt-out (tipoLinha) das contagens e listas.
+  ocultarOptOut?: boolean;
   dataInicio?: string; // YYYY-MM-DD
   dataFim?: string;    // YYYY-MM-DD
 }
