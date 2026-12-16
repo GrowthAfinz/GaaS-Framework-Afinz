@@ -9,6 +9,32 @@ import { WorkerMessage, WorkerResponse } from '../workers/csvWorker';
 import { activityMatchesFrente } from '../utils/activityFrente';
 import { buildInheritedGoals, toMonthKey } from '../utils/goalCarryForward';
 
+
+// Toda consulta do supabase-js lê a sessão antes de sair, e essa leitura passa por
+// uma trava do navegador. Se a trava estoura o tempo (token expirado sendo renovado,
+// outra aba do GaaS aberta), a consulta rejeita com AbortError antes de chegar ao
+// banco. Antes, uma única falha dessas derrubava a carga inteira do app.
+const isAuthLockAbort = (err: unknown): boolean => {
+  const e = err as { name?: string; message?: string; isAcquireTimeout?: boolean } | null;
+  if (!e) return false;
+  return e.name === 'AbortError' || e.isAcquireTimeout === true || /abort|lock/i.test(e.message ?? '');
+};
+
+async function withAuthLockRetry<T>(run: () => Promise<T>, attempts = 4): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await run();
+    } catch (err) {
+      lastError = err;
+      if (!isAuthLockAbort(err) || attempt === attempts) throw err;
+      console.warn(`Consulta cancelada pela trava de sessão (tentativa ${attempt}), tentando de novo...`);
+      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+    }
+  }
+  throw lastError;
+}
+
 export const useFrameworkData = (): {
   data: CalendarData;
   rentabilizacaoData: CalendarData;
@@ -167,8 +193,8 @@ export const useFrameworkData = (): {
         console.log('📡 Conectando ao Supabase para buscar dados...');
         import('../services/dataService').then(async ({ dataService }) => {
           const [fetchedActivities, fetchedRentab, fetchedB2C, fetchedPaid, fetchedGoals] = await Promise.all([
-            dataService.fetchActivities(),
-            dataService.fetchRentabilizacaoActivities().catch((rentabErr) => {
+            withAuthLockRetry(() => dataService.fetchActivities()),
+            withAuthLockRetry(() => dataService.fetchRentabilizacaoActivities()).catch((rentabErr) => {
               console.warn('⚠️ Falha ao carregar rentabilizacao_activities:', rentabErr);
               return [];
             }),

@@ -23,13 +23,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            if (session) {
-                setSession(session);
-                setUser(session.user);
+        // A leitura da sessão passa pela trava de autenticação do navegador. Quando a
+        // renovação do token disputa essa trava (outra aba aberta, token expirado), o
+        // getSession pode rejeitar com AbortError; sem tratar, a tela ficava presa em
+        // "Carregando..." para sempre. Tenta de novo algumas vezes e, no pior caso,
+        // libera a tela (onAuthStateChange ainda entrega a sessão quando chegar).
+        let cancelled = false;
+        const readSession = async (attempt: number): Promise<void> => {
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (cancelled) return;
+                if (session) {
+                    setSession(session);
+                    setUser(session.user);
+                }
+                setLoading(false);
+            } catch (sessionError) {
+                if (cancelled) return;
+                if (attempt < 3) {
+                    console.warn(`Sessão indisponível (tentativa ${attempt}), tentando de novo...`, sessionError);
+                    await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
+                    return readSession(attempt + 1);
+                }
+                console.error('Não foi possível ler a sessão:', sessionError);
+                setLoading(false);
             }
-            setLoading(false);
-        });
+        };
+        void readSession(1);
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
             if (session) {
@@ -42,7 +62,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setLoading(false);
         });
 
-        return () => subscription.unsubscribe();
+        return () => {
+            cancelled = true;
+            subscription.unsubscribe();
+        };
     }, []);
 
     const getBaseAppUrl = () => {

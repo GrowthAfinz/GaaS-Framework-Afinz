@@ -6,6 +6,8 @@ import { PeriodSelector } from './period-selector/PeriodSelector';
 import { QuickViewsButton } from './quick-views/QuickViewsButton';
 import { QuickViewBUNode } from '../hooks/useQuickViewTree';
 
+const EMPTY_SELECTION: string[] = [];
+
 interface InlineFilterBarProps {
     availableCanais?: string[];
     availableJornadas?: string[];
@@ -53,7 +55,10 @@ const FilterDropdownInner: React.FC<FilterDropdownProps> = ({
     isPending = false,
     wide = false
 }) => {
-    const selectedList = useAppStore((s) => (s.viewSettings.filtrosGlobais[field] as string[]) ?? []);
+    // Com zustand 5, um seletor que devolve um array novo a cada leitura faz o
+    // componente renderizar sem parar. Campo ausente no filtro salvo usa a mesma
+    // lista vazia sempre.
+    const selectedList = useAppStore((s) => (s.viewSettings.filtrosGlobais[field] as string[] | undefined) ?? EMPTY_SELECTION);
     const [isOpen, setIsOpen] = React.useState(false);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [tempSelected, setTempSelected] = React.useState<Set<string>>(new Set());
@@ -356,7 +361,10 @@ export const InlineFilterBar: React.FC<InlineFilterBarProps> = ({
     const [openMenus, setOpenMenus] = React.useState<Record<string, boolean>>({});
 
     const handleMenuOpenChange = React.useCallback((menuId: string, isOpen: boolean) => {
-        setOpenMenus(prev => ({ ...prev, [menuId]: isOpen }));
+        // Cada menu avisa o estado num efeito que roda sempre que o callback muda, e o
+        // callback é recriado a cada render. Gravar um objeto novo com o mesmo valor
+        // re-renderizava a barra sem parar (CPU alta em toda aba com filtros).
+        setOpenMenus(prev => (prev[menuId] === isOpen ? prev : { ...prev, [menuId]: isOpen }));
     }, []);
 
     React.useEffect(() => {

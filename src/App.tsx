@@ -251,6 +251,13 @@ function App() {
 
   const { filteredData } = useCalendarFilter(advancedFilteredData, filters);
 
+  // O Explorador converte e reagrupa todas as linhas sempre que recebe um array novo.
+  // Gerar o array dentro do JSX criava uma lista nova a cada render do App.
+  const explorerActivities = useMemo(
+    () => (activeTab === 'explorador' ? Object.values(advancedFilteredData).flat() : []),
+    [activeTab, advancedFilteredData]
+  );
+
   // Árvore das Visões Rápidas: respeita o período, ignora as demais seleções de
   // propósito — é ela que serve para trocar de recorte sem limpar filtros antes.
   const quickViewTree = useQuickViewTree(
@@ -518,7 +525,7 @@ function App() {
               {activeTab === 'explorador' && (
                 <PageTransition>
                   <DisparoExplorer
-                    filteredActivities={Object.values(advancedFilteredData).flat()}
+                    filteredActivities={explorerActivities}
                     onNavigateToFramework={(f) => {
                       setTab('framework');
                       if (f?.bu || f?.segmento || f?.jornada) {
