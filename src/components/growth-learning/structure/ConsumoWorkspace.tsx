@@ -112,7 +112,7 @@ export function ConsumoWorkspace({ modeSwitch, sub }: { modeSwitch: React.ReactN
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const model = useMemo<ConsumoModel | null>(() => (board && data ? buildModel(board, data.rules, data.pillarFronts, data.plan, data.payload, data.journeyMap) : null), [board, data]);
+  const model = useMemo<ConsumoModel | null>(() => (board && data ? buildModel(board, data.rules, data.pillarFronts, data.plan, data.payload, data.journeyMap, sub === 'mapa') : null), [board, data, sub]);
   const allPresets = useMemo(() => (model ? presets(model) : []), [model]);
   const per: Period = period || (allPresets[0] ? { key: allPresets[0].key, from: allPresets[0].from, to: allPresets[0].to } : { key: 'contrato', from: 0, to: 0 });
   const aggs = useMemo(() => (model ? aggregate(model, per) : new Map<string, Agg>()), [model, per.from, per.to]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -304,10 +304,10 @@ export function ConsumoWorkspace({ modeSwitch, sub }: { modeSwitch: React.ReactN
         ) : null}
         <span className="cz-grow" />
         <BoardColorButton className="cz-fbtn cz-bgbtn" />
-        <span className="cz-src" title={data.payload.loaded_at ? `Carga em ${new Date(data.payload.loaded_at).toLocaleString('pt-BR')}` : ''}><i />Dinâmica BI até {ddmm(isoOf(model.last))} · contrato {monthLabel(model.months[0])} a {monthLabel(model.months[11])}</span>
+        <span className="cz-src" title={data.payload.loaded_at ? `Carga em ${new Date(data.payload.loaded_at).toLocaleString('pt-BR')}` : ''}><i />{data.payload.last ? <>Dinâmica BI até {ddmm(isoOf(model.last))} · contrato {monthLabel(model.months[0])} a {monthLabel(model.months[11])}</> : 'Consumo SFMC sem dados de envio'}</span>
       </div>
 
-      {sub === 'mapa' ? <JourneyMap model={model} period={per} perLabel={perLabel} frOn={frOn} editable={editable} onSaved={reloadData} onNamesChanged={reload} onStats={onStats} /> : (
+      {sub === 'mapa' ? <JourneyMap model={model} period={per} perLabel={data.payload.last ? perLabel : 'consumo sem dados'} frOn={frOn} editable={editable} onSaved={reloadData} onNamesChanged={reload} onStats={onStats} /> : (
       <div ref={vp.canvasRef} className={`cs-canvas czb-canvas${vp.panning ? ' panning' : ''}`} style={vp.gridStyle} {...vp.handlers}>
         <div ref={vp.stageRef} className="cs-stage" style={{ transform: `translate(${Math.round(vp.view.x)}px,${Math.round(vp.view.y)}px) scale(${vp.view.z})` }}>
           <div className="czb-grid">
