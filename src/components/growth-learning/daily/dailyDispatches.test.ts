@@ -69,6 +69,23 @@ describe('Visão Daily Disparos', () => {
     expect(sourceSum(result.rows, 'cards')).toEqual({ value: 0, partial: false });
   });
 
+  it('separa respostas de opt-out no contador sem perder jornadas ou activities no board', async () => {
+    db.rows.activities = [
+      row(1),
+      row(2, { 'Activity name / Taxonomia': 'afz_resposta_optout' }),
+      row(3, { jornada: 'JOR_SO_OPTOUT', 'Activity name / Taxonomia': 'afz_resposta_sem_interesse' }),
+    ];
+    db.rows.crm_structure_cards = [{ id: '21d', title: 'Carrinho abandonado · 21D', archived: false }];
+    db.rows.sfmc_journey_map = [{ journey: 'JOR_TESTE', card_id: '21d' }];
+    const { rows } = await load();
+    const day = groupDispatchDays(rows).get('2026-12-03');
+
+    expect(day?.rows).toHaveLength(3);
+    expect(day?.campaigns.get('card:21d')).toMatchObject({ activityCount: 1, optOutCount: 1 });
+    expect(day?.campaigns.get('unmapped')).toMatchObject({ activityCount: 0, optOutCount: 1 });
+    expect(day?.campaigns.get('unmapped')?.journeys.size).toBe(1);
+  });
+
   it('prioriza vínculo manual e mantém a origem disponível quando a outra fonte falha', async () => {
     db.rows.activities = [row(1)];
     db.rows.crm_structure_cards = [{ id: 'manual', title: 'Vínculo aprovado', archived: false }];
