@@ -40,6 +40,9 @@ import PaidMediaAfinzApp from './modules/paid-media-afinz/PaidMediaAfinzApp';
 import { AnimatePresence } from 'framer-motion';
 import { PageTransition } from './components/layout/PageTransition';
 import { PartialHistoryNotice } from './components/layout/PartialHistoryNotice';
+import { MaturityNotice } from './components/layout/MaturityNotice';
+import { ACQUISITION_TABS } from './components/layout/partialHistory';
+import { summarizeMaturity } from './utils/maturity';
 import './App.css';
 import { useAuth } from './context/AuthContext';
 import { FilterState } from './types/framework';
@@ -251,6 +254,12 @@ function App() {
 
   const { filteredData } = useCalendarFilter(advancedFilteredData, filters);
 
+  // Selo de maturação: quantos disparos do recorte ainda podem ganhar cartões.
+  const maturitySummary = useMemo(
+    () => (ACQUISITION_TABS.has(activeTab) ? summarizeMaturity(Object.values(filteredData).flat()) : { total: 0, emMaturacao: 0, maduroEm: null }),
+    [activeTab, filteredData]
+  );
+
   // O Explorador converte e reagrupa todas as linhas sempre que recebe um array novo.
   // Gerar o array dentro do JSX criava uma lista nova a cada render do App.
   const explorerActivities = useMemo(
@@ -459,6 +468,7 @@ function App() {
 
       <div className="flex-1 pb-10">
         <PartialHistoryNotice activeTab={activeTab} />
+        <MaturityNotice summary={maturitySummary} />
         {loading && !hasData && !canRenderWithoutFrameworkData && (
           <div className="flex flex-col items-center justify-center h-[calc(var(--screen-h)-200px)]">
             <div className="text-center">
