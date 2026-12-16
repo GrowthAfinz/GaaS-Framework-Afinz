@@ -11,7 +11,7 @@ import './structure.css';
 import { FORA, RAW_COLOR, RAW_LABEL, addDays, ddmm, fmtVol, type ConsumoModel, type Dispatch, type ItemDef, type Period, type RawCh } from './consumoModel';
 
 export interface MapStats { visible: number; inCampaign: number; noCampaign: number; inbox: number; moved: number }
-interface JStat { key: string; s: number; last: number; lastAll: number; chs: RawCh[] }
+interface JStat { key: string; s: number; hasDispatches: boolean; last: number; lastAll: number; chs: RawCh[] }
 const RAW_ORDER: RawCh[] = ['EMAIL', 'PUSH', 'WPP', 'SMS'];
 
 /** Mapa de jornadas: cada jornada do SFMC no pilar, frente e campanha onde ela conta. Arrastar ou "Mover para" muda o vínculo. */
@@ -97,10 +97,13 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
     for (const [jk, list] of byJ) {
       let s = 0, last = -1, lastAll = -1; const chs = new Set<RawCh>();
       for (const d of list) { if (d.day > lastAll) lastAll = d.day; if (d.day >= period.from && d.day <= period.to) { s += d.sent; chs.add(d.ch); if (d.day > last) last = d.day; } }
-      out.set(jk, { key: jk, s, last, lastAll, chs: RAW_ORDER.filter(c => chs.has(c)) });
+      out.set(jk, { key: jk, s, hasDispatches: true, last, lastAll, chs: RAW_ORDER.filter(c => chs.has(c)) });
+    }
+    for (const [key, info] of model.journeyInfo) {
+      if (info.manual && !out.has(key)) out.set(key, { key, s: 0, hasDispatches: false, last: -1, lastAll: -1, chs: [] });
     }
     return out;
-  }, [byJ, period.from, period.to]);
+  }, [byJ, model.journeyInfo, period.from, period.to]);
 
   const cur = (jk: string) => moves.get(jk) ?? model.journeyInfo.get(jk)!.item;
   const ql = q.trim().toLowerCase();
@@ -108,7 +111,7 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
   let visible = 0, gap = 0, inbox = 0;
   for (const [jk, info] of model.journeyInfo) {
     const st = stats.get(jk); if (!st) continue;
-    if (!showIn && st.s === 0) continue;
+    if (!showIn && st.hasDispatches && st.s === 0) continue;
     if (ql && !info.label.toLowerCase().includes(ql)) continue;
     const it = model.items.get(cur(jk)); if (!it) continue;
     if (it.key !== inboxKey && !frOn(it.front)) continue;
@@ -192,8 +195,7 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
         {editable && <button className="act" title="Mover para…" onClick={e => { const r = toLocalRect(e.currentTarget.getBoundingClientRect()); const vp = getLocalViewport(); setPopQ(''); setPop({ jk: st.key, left: Math.min(vp.width - 350, r.left), top: Math.min(vp.height - 430, r.bottom + 6) }); }}><ArrowLeftRight /></button>}
         <span className="mt">
           <span className="chs">{st.chs.map(c => <span key={c} className="cz-dot" style={{ background: RAW_COLOR[c] }} title={RAW_LABEL[c]} />)}</span>
-          {st.last >= 0 ? <span className={st.last >= model.last - 6 ? 'rec' : ''}>{ddmm(iso(st.last))}</span> : <span>sem envio</span>}
-          <b>{fmtVol(st.s)}</b>{info.activities > 1 && <span>{info.activities} activities</span>}
+          {!st.hasDispatches ? <span>sem dado de consumo</span> : <>{st.last >= 0 ? <span className={st.last >= model.last - 6 ? 'rec' : ''}>{ddmm(iso(st.last))}</span> : <span>sem envio no período</span>}<b>{fmtVol(st.s)}</b></>}{info.activities > 1 && <span>{info.activities} activities</span>}
           <span className={`badge ${badge[0]}`}>{badge[1]}</span>
         </span>
       </div>
@@ -215,7 +217,7 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
             <button title={it.isGroup ? 'Renomear grupo (todas as regras dele)' : 'Renomear campanha'} disabled={busy} onClick={() => setRenaming(it.key)}><Pencil /></button>
             {it.isGroup && <button title="Virar campanha do board" disabled={busy} onClick={e => void openPromo(it, e.currentTarget)}><SquarePlus /></button>}
           </span>}
-          <span className="n">{list.length} · {fmtVol(tot)}</span></div>
+          <span className="n">{list.length} · {list.some(st => st.hasDispatches) ? fmtVol(tot) : '—'}</span></div>
         {nameErr?.key === it.key && <div className="cz-nerr">{nameErr.msg}</div>}
         {list.length > 0 && <div className="cl">
           {list.slice(0, lim).map(chip)}
@@ -247,7 +249,7 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
     cols.push(
       <div key={p.key} className="cz-mcol" style={{ ['--acc' as string]: p.accent }}>
         <div className="cz-mH" data-mini={p.accent}><div className="r"><span className="ic"><PanelLeftClose /></span><span className="t">{p.title}</span><span className="cz-pn">{all.length}</span></div>
-          <div className="s"><b>{all.length}</b> jornadas · <b>{fmtVol(tot)}</b> envios no período · {fronts.filter(Boolean).length} {fronts.filter(Boolean).length === 1 ? 'frente' : 'frentes'}</div>
+          <div className="s"><b>{all.length}</b> jornadas · {all.some(st => st.hasDispatches) ? <><b>{fmtVol(tot)}</b> envios no período</> : <span>sem dado de consumo</span>} · {fronts.filter(Boolean).length} {fronts.filter(Boolean).length === 1 ? 'frente' : 'frentes'}</div>
           <div className="bar">{mix.map((v, i) => (v ? <i key={i} style={{ flex: v, background: RAW_COLOR[RAW_ORDER[i]] }} /> : null))}</div></div>
         {fronts.map(f => {
           const fk = p.key + '|' + f; const fIts = its.filter(it => (f ? it.front === f : !it.front || !p.fronts.includes(it.front)));
@@ -258,7 +260,7 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
           return (
             <div key={fk} className={`cz-mfr${closed.has(fk) ? ' closed' : ''}`} data-mini="">
               <button className="fh" data-nopan onClick={() => setClosed(s => { const n = new Set(s); if (n.has(fk)) n.delete(fk); else n.add(fk); return n; })}>
-                <ChevronDown className="cv" />{f || 'Sem frente no contrato'}<span className="cz-cpill">{fl.length}</span><span className="meta">{fmtVol(ft)} env.</span></button>
+                <ChevronDown className="cv" />{f || 'Sem frente no contrato'}<span className="cz-cpill">{fl.length}</span><span className="meta">{fl.some(st => st.hasDispatches) ? fmtVol(ft) + ' env.' : '—'}</span></button>
               {!closed.has(fk) && <div className="fb">
                 {withJ.map(c => box(c.it, c.l, p.accent, false))}
                 {noJ.length > 0 && showEmpty && noJ.map(c => box(c.it, c.l, p.accent, false))}
@@ -321,7 +323,7 @@ export function JourneyMap({ model, period, perLabel, frOn, editable, onSaved, o
       </section>}
 
       <div className="cz-mbar cz-mtool">
-        <h3>Mapa de jornadas</h3><span className="cz-cnt">{visible} jornadas {showIn ? 'no mapa' : 'com envio'} · {perLabel}</span>
+        <h3>Mapa de jornadas</h3><span className="cz-cnt">{visible} jornadas visíveis · {perLabel}</span>
         <span className="sort"><SortDesc />mais recentes em cima</span>
         <span className="cz-grow" />
         {!editable && <span className="cz-hint">Somente leitura</span>}

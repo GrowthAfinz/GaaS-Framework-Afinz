@@ -116,3 +116,18 @@ describe('modelo', () => {
     expect(p[4]).toBeCloseTo(10 * 31);
   });
 });
+
+it('exibe o vínculo salvo sem fabricar um envio ou alterar as métricas do Consumo', () => {
+  const saved = [
+    { journey: 'JOR_SEM_CONSUMO', card_id: 'c2', front: null, group_label: null },
+    { journey: 'JOR_SEEDLIST_SALVA', card_id: null, front: null, group_label: 'Testes e seedlists' },
+  ];
+  const empty = { journeys: [], activities: [], rows: [], last: null, loaded_at: null };
+  const map = buildModel(board, rules, pillarFronts, [], empty, saved, true);
+  expect(map.journeyInfo.get('JOR_SEM_CONSUMO')).toMatchObject({ item: 'card:c2', manual: true });
+  expect(map.journeyInfo.get('JOR_SEEDLIST_SALVA')).toMatchObject({ item: 'group:Testes e seedlists', manual: true });
+  expect(map.pillars.flatMap(pillar => pillar.items).some(item => item.key === 'group:Testes e seedlists')).toBe(true);
+  expect(map.dispatches).toEqual([]);
+  expect(aggregate(map, { key: 'contrato', from: 0, to: 1 }).size).toBe(0);
+  expect(buildModel(board, rules, pillarFronts, [], empty, saved).journeyInfo.size).toBe(0);
+});

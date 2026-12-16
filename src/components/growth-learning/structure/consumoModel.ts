@@ -61,7 +61,7 @@ interface BoardInput {
   cards: { id: string; lane_id: string; title: string; position: number; archived: boolean }[];
 }
 
-export function buildModel(board: BoardInput, rules: ConsumoRule[], pillarFronts: PillarFront[], planRows: PlanRow[], payload: DispatchPayload, journeyMap: JourneyMapRow[] = []): ConsumoModel {
+export function buildModel(board: BoardInput, rules: ConsumoRule[], pillarFronts: PillarFront[], planRows: PlanRow[], payload: DispatchPayload, journeyMap: JourneyMapRow[] = [], includeSavedJourneys = false): ConsumoModel {
   const months = [...new Set(planRows.map(p => p.month.slice(0, 10)))].sort();
   const start = months[0] || (payload.last ? payload.last.slice(0, 8) + '01' : '2026-08-01');
   while (months.length < 12) { const l = months[months.length - 1] || start; const d = new Date(t(l)); d.setUTCMonth(d.getUTCMonth() + 1); months.push(d.toISOString().slice(0, 10)); }
@@ -132,6 +132,18 @@ export function buildModel(board: BoardInput, rules: ConsumoRule[], pillarFronts
     acts.get(jk)!.add(a);
     dispatches.push({ j, a, ch, day, sent: Number(sent) || 0, dl: dl == null ? null : Number(dl), item, jk });
   }
+  // O cadastro de vínculos permanece consultável enquanto o histórico de consumo é recuperado.
+  const savedItems = new Set<string>();
+  if (includeSavedJourneys) for (const [journey, link] of manual) {
+    if (journeyInfo.has(journey)) continue;
+    const rule = classify(journey, '', compiled);
+    const item = toItem(link);
+    const ruleItem = rule?.card_id && !items.has('card:' + rule.card_id)
+      ? groupItem('Campanha arquivada', rule.front)
+      : toItem(rule);
+    savedItems.add(item);
+    journeyInfo.set(journey, { key: journey, label: journey, item, ruleItem, pattern: rule?.pattern ?? null, manual: true, activities: 0 });
+  }
   const byItem = new Map<string, Dispatch[]>();
   for (const d of dispatches) { const l = byItem.get(d.item); if (l) l.push(d); else byItem.set(d.item, [d]); }
 
@@ -141,7 +153,7 @@ export function buildModel(board: BoardInput, rules: ConsumoRule[], pillarFronts
   const defs: PillarDef[] = pillars.map(p => ({ key: p.id, title: p.title, accent: p.accent, fronts: pf.filter(x => x.pillar_id === p.id).map(x => x.front), items: [] }));
   const fora: PillarDef = { key: FORA, title: 'Fora do board', accent: '#64748B', fronts: pf.filter(x => !x.pillar_id || !pillars.some(p => p.id === x.pillar_id)).map(x => x.front), items: [] };
   for (const it of items.values()) {
-    if (it.isGroup && !byItem.has(it.key)) continue;
+    if (it.isGroup && !byItem.has(it.key) && !savedItems.has(it.key)) continue;
     (defs.find(d => d.key === it.pillarKey) || fora).items.push(it);
   }
   const allPillars = [...defs, fora].filter(d => d.items.length || d.fronts.length);
