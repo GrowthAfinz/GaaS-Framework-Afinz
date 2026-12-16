@@ -42,6 +42,8 @@ export interface Activity {
   // Safra/coorte do registro (normalizada como YYYY-MM)
   safraKey?: string;
   status?: 'Rascunho' | 'Scheduled' | 'Enviado' | 'Realizado'; // Adicionado para controle visual no calendário
+  // Toque de régua ou resposta de opt-out (fora do CAC e da atribuição de cartões).
+  tipoLinha?: import('../utils/activityLineType').ActivityLineType;
   kpis: KPIs;
   // Raw row data for reference/editing
   raw: FrameworkRow;

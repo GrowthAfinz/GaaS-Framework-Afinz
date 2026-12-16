@@ -1,6 +1,7 @@
 import type { Activity, FrameworkRow } from '../types/framework';
 import { parseDate } from './formatters';
 import { getCustoUnitarioCanal,CUSTO_UNITARIO_OFERTA } from '../constants/frameworkFields';
+import { classifyActivityLine } from './activityLineType';
 export const toFiniteNumber = (value: unknown): number => {
     if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
     if (value === null || value === undefined) return 0;
@@ -83,6 +84,8 @@ export const normalizeBU = (value: unknown): string => {
 };
 
 export const mapSqlToActivity = (row: any): Activity => {
+    const tipoLinha = classifyActivityLine(row['Activity name / Taxonomia']);
+    const semResultado = tipoLinha === 'resposta_optout';
     const bu = normalizeBU(row['BU']);
     const canal = normalizeFrameworkChannel(row['Canal']);
     const segmento = normalizeText(row['Segmento']);
@@ -166,8 +169,13 @@ export const mapSqlToActivity = (row: any): Activity => {
     const cacComputado =
         toFiniteNumber(row['CAC']) || (cartoes > 0 ? custoTotalComputado / cartoes : 0);
 
+    // Resposta de opt-out: fora do custo de envio e sem cartões atribuídos.
+    // Só os KPIs calculados mudam; o `raw` fica intacto para edição e auditoria.
+    const zeroSeOptOut = <T,>(valor: T): T | 0 => (semResultado ? 0 : valor);
+
     return {
         id: row['Activity name / Taxonomia'] || row.id,
+        tipoLinha,
         dataDisparo,
         canal,
         bu,
@@ -186,19 +194,19 @@ export const mapSqlToActivity = (row: any): Activity => {
             aberturas: row['Abertura'] ?? row['Aberturas'] ?? null,
             cliques: row['Cliques'] ?? null,
             taxaEntrega: row['Taxa de Entrega'],
-            propostas: row['Propostas'],
+            propostas: zeroSeOptOut(row['Propostas']),
             taxaPropostas: row['Taxa de Proposta'],
-            aprovados: row['Aprovados'],
+            aprovados: zeroSeOptOut(row['Aprovados']),
             taxaAprovacao: row['Taxa de Aprovação'],
-            emissoes: row['Cartões Gerados'],
+            emissoes: zeroSeOptOut(row['Cartões Gerados']),
             taxaFinalizacao: row['Taxa de Finalização'],
-            taxaConversao: row['Taxa de Conversão'],
+            taxaConversao: zeroSeOptOut(row['Taxa de Conversão']),
             taxaAbertura: row['Taxa de Abertura'],
-            cartoes: row['Cartões Gerados'],
-            emissoesIndependentes: row['Emissões Independentes'],
-            emissoesAssistidas: row['Emissões Assistidas'],
-            cac: cacComputado || null,
-            custoTotal: custoTotalComputado || null
+            cartoes: zeroSeOptOut(row['Cartões Gerados']),
+            emissoesIndependentes: zeroSeOptOut(row['Emissões Independentes']),
+            emissoesAssistidas: zeroSeOptOut(row['Emissões Assistidas']),
+            cac: semResultado ? 0 : cacComputado || null,
+            custoTotal: semResultado ? 0 : custoTotalComputado || null
         },
         raw
     };

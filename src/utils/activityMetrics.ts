@@ -1,5 +1,6 @@
 import { Activity } from '../types/framework';
 import { getCustoUnitarioCanal, CUSTO_UNITARIO_OFERTA } from '../constants/frameworkFields';
+import { classifyActivityLine } from './activityLineType';
 
 /**
  * Converte qualquer valor (string com "R$", "%", separador BR, número ou null)
@@ -81,7 +82,9 @@ export const deriveActivityMetrics = (activity: Activity): DerivedMetrics => {
     // Convenção do histórico: o custo incide sobre a base acionável/entregue
     // (cai para a base enviada quando a entregue não está disponível).
     const baseCusto = baseEntregue || baseEnviada;
-    const custoTotal =
+    // Resposta de opt-out não tem custo de envio (decisão de 15/12/2026).
+    const semCusto = (activity.tipoLinha ?? classifyActivityLine(activity.id)) === 'resposta_optout';
+    const custoTotal = semCusto ? 0 :
         toNum(k.custoTotal ?? raw['Custo Total Campanha']) ||
         baseCusto * (custoUnitarioOferta + custoUnitarioCanal);
 
