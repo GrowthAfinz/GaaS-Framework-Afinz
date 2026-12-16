@@ -175,8 +175,9 @@ export function DailyCalendar(p: Props) {
                         <button type="button" className={'dv-pb' + (dispatch.chosenDay === day && dispatch.chosenCampaign === campaign.key ? ' pin' : '')}
                           style={{ ...tint(campaign.color, 16), borderLeft: '3px solid ' + campaign.color }}
                           onClick={event => { event.stopPropagation(); dispatch.chooseDay(day, campaign.key); }}
-                          title={campaign.label + ' · ' + campaign.journeys.size + (campaign.journeys.size === 1 ? ' jornada' : ' jornadas')}>
-                          <span>{campaign.label}</span><span className="dv-dispatch-chip-count">{fmtInt(campaign.journeys.size)}</span>
+                          title={campaign.label + ' · ' + fmtInt(campaign.activityCount) + ' activities sem opt-out'
+                            + (campaign.optOutCount ? ' · ' + fmtInt(campaign.optOutCount) + ' de opt-out' : '')}>
+                          <span>{campaign.label}</span><span className="dv-dispatch-chip-count">{fmtInt(campaign.activityCount)}</span>
                         </button>
                       </div>
                     ))}
@@ -217,7 +218,7 @@ export function DailyCalendar(p: Props) {
         {dispatch ? (
           <>
             {dispatchBase?.value != null && <span className="dv-mt"><b>{fmtInt(dispatchBase.value)}</b> Base acionável{dispatchBase.partial ? ' · parcial' : ''}</span>}
-            <span>O contador de cada chip indica jornadas no dia</span>
+            <span>Chips contam activities do dia sem opt-out</span>
             {dispatch.updatedDay && <span className="grow">Atualização dos registros {dispatch.updatedDay.split('-').reverse().join('/')}</span>}
           </>
         ) : results ? (

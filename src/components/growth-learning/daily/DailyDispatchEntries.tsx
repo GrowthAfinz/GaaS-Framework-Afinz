@@ -23,20 +23,29 @@ const days = [
 function CampaignDispatches({ campaign, selected }: { campaign: DispatchCampaign; selected: boolean }) {
   return <details className="dv-dispatch-branch" open={selected || undefined}>
     <summary><span className="dv-tag" style={tint(campaign.color, 13)}>{campaign.label}</span>
-      <span>{journeyCount(campaign.journeys.size)}</span></summary>
+      <span>{fmtInt(campaign.activityCount)} {campaign.activityCount === 1 ? 'activity' : 'activities'}
+        {campaign.optOutCount > 0 && ' · ' + fmtInt(campaign.optOutCount) + ' opt-out'}
+        {' · ' + journeyCount(campaign.journeys.size)}</span></summary>
     {[...campaign.journeys.values()].map(journey => {
       const row = journey.rows[0];
+      const activities = journey.rows.filter(activity => activity.kind !== 'Resposta de opt-out');
+      const optOuts = journey.rows.filter(activity => activity.kind === 'Resposta de opt-out');
+      const channels = [...new Set(activities.map(activity => activity.channel))];
       const base = sourceSum(journey.rows, 'base');
       const result = sourceSum(journey.rows, row.scope === 'aquisicao' ? 'cards' : 'clicks');
       return <details className="dv-dispatch-branch dv-dispatch-journey" key={journey.key}>
-        <summary><strong>{journey.label}</strong><span>{fmtInt(journey.rows.length)} {journey.rows.length === 1 ? 'registro' : 'registros'}</span></summary>
+        <summary><strong>{journey.label}</strong><span>{channels.length ? channels.join(' / ') : 'Só opt-out'}</span></summary>
         <div className="dv-dispatch-meta">
           <span>{DISPATCH_SCOPES[row.scope].label}</span>
           <span>Base acionável {output(base.value)}{base.partial ? ' · parcial' : ''}</span>
           <span>{row.scope === 'aquisicao' ? 'Cartões gerados' : 'Cliques'} {output(result.value)}{result.partial ? ' · parcial' : ''}</span>
           {(row.journey || row.activity) && <a className="dv-link" href={mapLink(row)}>Abrir no Mapeamento SFMC</a>}
         </div>
-        {journey.rows.map(activity => <DispatchActivity key={activity.id} activity={activity} />)}
+        {activities.map(activity => <DispatchActivity key={activity.id} activity={activity} />)}
+        {optOuts.length > 0 && <details className="dv-dispatch-branch">
+          <summary>Respostas de opt-out <span>{fmtInt(optOuts.length)}</span></summary>
+          {optOuts.map(activity => <DispatchActivity key={activity.id} activity={activity} />)}
+        </details>}
       </details>;
     })}
   </details>;
@@ -130,7 +139,7 @@ export function DailyDispatchEntries({ dispatch, today, expansion }: { dispatch:
           }}>
             {expanded ? <ChevronDown /> : <ChevronRight />}
             <span className={'t' + (day.day === today ? ' today' : '')}>{WEEKDAYS[weekday(day.day)]}, {brDate(day.day)}</span>
-            {!expanded && <span className="chips">{campaigns.slice(0, 4).map(c => <span key={c.key} className="dv-tag" style={tint(c.color, 13)}>{c.label} · {c.journeys.size}</span>)}
+            {!expanded && <span className="chips">{campaigns.slice(0, 4).map(c => <span key={c.key} className="dv-tag" style={tint(c.color, 13)}>{c.label} · {fmtInt(c.activityCount)}</span>)}
               {campaigns.length > 4 && <span className="m">+{campaigns.length - 4} campanhas</span>}</span>}
             {expanded && <span className="m">{campaigns.length} {campaigns.length === 1 ? 'campanha ou grupo' : 'campanhas e grupos'}</span>}
           </button>

@@ -21,7 +21,14 @@ type DispatchRange = 'all' | 'today' | 'week';
 const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export interface DispatchJourney { key: string; label: string; rows: DailyDispatch[] }
-export interface DispatchCampaign { key: string; label: string; color: string; journeys: Map<string, DispatchJourney> }
+export interface DispatchCampaign {
+  key: string;
+  label: string;
+  color: string;
+  journeys: Map<string, DispatchJourney>;
+  activityCount: number;
+  optOutCount: number;
+}
 export interface DispatchDayGroup { day: string; campaigns: Map<string, DispatchCampaign>; rows: DailyDispatch[] }
 
 export function groupDispatchDays(rows: DailyDispatch[]) {
@@ -37,9 +44,14 @@ export function groupDispatchDays(rows: DailyDispatch[]) {
     const key = row.campaignId ? 'card:' + row.campaignId : row.mapping === 'Grupo' ? 'group:' + label : 'unmapped';
     let campaign = day.campaigns.get(key);
     if (!campaign) {
-      campaign = { key, label, color: key.startsWith('card:') ? dailyTopicColor(row.campaignId) : '#64748b', journeys: new Map() };
+      campaign = {
+        key, label, color: key.startsWith('card:') ? dailyTopicColor(row.campaignId) : '#64748b',
+        journeys: new Map(), activityCount: 0, optOutCount: 0,
+      };
       day.campaigns.set(key, campaign);
     }
+    if (row.kind === 'Resposta de opt-out') campaign.optOutCount++;
+    else campaign.activityCount++;
     const jkey = JSON.stringify([row.scope, row.journey || row.activity || row.id]);
     let journey = campaign.journeys.get(jkey);
     if (!journey) {
