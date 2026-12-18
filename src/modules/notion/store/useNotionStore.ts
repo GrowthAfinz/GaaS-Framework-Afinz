@@ -15,6 +15,7 @@ import {
   UserRole,
 } from '../types/notion';
 import { generateId } from '../utils/id';
+import { TASKS_DB } from '../gaas/tasksAdapter';
 import { TemplateDefinition } from '../components/layout/TemplatesModal';
 import { parseNotionMarkdown } from '../utils/markdownImporter';
 
@@ -585,13 +586,20 @@ export function useNotion(initial: NotionWorkspace) {
           options: type === 'select' || type === 'multi_select' || type === 'status' ? [] : undefined,
         };
 
-        const updatedViews = db.views.map((v) => ({
-          ...v,
-          visiblePropertyIds: [...v.visiblePropertyIds, propId],
+        const addPropertyToViews = (views: DatabaseViewConfig[]) => views.map(view => ({
+          ...view, visiblePropertyIds: [...view.visiblePropertyIds, propId],
+        }));
+        const updatedViews = addPropertyToViews(db.views);
+        const pages = Object.fromEntries(Object.entries(prev.pages).map(([id, page]) => [id, page.databaseId === databaseId && page.taskViews ? { ...page, taskViews: addPropertyToViews(page.taskViews) } : page]));
+        const blocks = Object.fromEntries(Object.entries(prev.blocks).map(([id, block]) => {
+          if (block.databaseId === databaseId && block.databaseViews) return [id, { ...block, databaseViews: addPropertyToViews(block.databaseViews) }];
+          if (databaseId === TASKS_DB && block.type === 'ai_front_tasks' && block.aiTaskViews) return [id, { ...block, aiTaskViews: addPropertyToViews(block.aiTaskViews) }];
+          return [id, block];
         }));
 
         return {
           ...prev,
+          pages, blocks,
           databases: {
             ...prev.databases,
             [databaseId]: {

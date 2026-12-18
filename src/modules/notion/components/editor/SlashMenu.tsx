@@ -203,6 +203,22 @@ const SLASH_ITEMS: SlashItem[] = [
     icon: <Database size={18} className="text-blue-500" />,
     category: 'Database',
   },
+  {
+    type: 'ai_fronts',
+    title: 'Painel Frentes IA',
+    subtitle: 'Acompanhar evidências, decisões e missões por frente.',
+    keywords: ['frentes', 'missão', 'ia', 'painel'],
+    icon: <Database size={18} className="text-teal-600" />,
+    category: 'Database',
+  },
+  {
+    type: 'ai_front_tasks',
+    title: 'Trabalhos das Frentes IA',
+    subtitle: 'Quadro, tabela e calendário das tarefas vinculadas às frentes.',
+    keywords: ['frentes', 'tarefas', 'quadro', 'tabela', 'calendário', 'ia'],
+    icon: <Database size={18} className="text-teal-600" />,
+    category: 'Database',
+  },
 ];
 
 interface SlashMenuProps {

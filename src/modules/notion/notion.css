@@ -108,20 +108,22 @@
 
 /* Tarefas usa a mesma densidade e os tons frios das outras abas de Planejamento. */
 .nt-tasks {
-    --nt-page-gutter: clamp(12px, 2vw, 28px);
+    --nt-page-gutter: clamp(16px, 2vw, 32px);
+    --nt-radius-panel: 11px;
+    --nt-radius-control: 6px;
 }
 
 /* Coluna larga das páginas com base (tabela, quadro, calendário): como no Notion e no Linear,
    o conteúdo fica num miolo centralizado com largura máxima. Com a lateral aberta quase nada muda;
    com a lateral fechada a sobra vira margem dos dois lados, em vez de ficar toda à direita. */
 .nt-tasks .nt-page-wide {
-    max-width: 1600px;
+    max-width: 1700px;
     margin-inline: auto;
-    --nt-page-gutter: clamp(16px, 2.5vw, 48px);
+    --nt-page-gutter: clamp(16px, 2vw, 32px);
 }
 
 .nt-tasks.nt-wiki-font {
-    font-family: inherit;
+    font-family: "Segoe UI", Calibri, Arial, sans-serif;
 }
 
 .nt-tasks.font-serif {
@@ -133,14 +135,17 @@
 }
 
 .nt-tasks:not(.dark)[data-tone] {
-    --notion-text: #111b2b;
-    --notion-text-muted: #344559;
+    --notion-text: #172338;
+    --notion-text-muted: #4c6076;
     --notion-card: #fff;
-    --notion-border: #8492a3;
+    --notion-border: #dde6eb;
+    --notion-hover: #eaf2f5;
+    --notion-active: #dceff0;
+    --notion-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 6px 22px -14px rgba(15, 23, 42, .25);
 }
 
 .nt-tasks:not(.dark)[data-tone="padrao"] {
-    --notion-sidebar-bg: #f4f8fb;
+    --notion-sidebar-bg: #f1f4f6;
 }
 
 .nt-tasks:not(.dark)[data-tone^="#"] {
@@ -197,18 +202,15 @@
 }
 
 .nt-tasks {
-  --nt-panel: color-mix(in srgb, var(--notion-sidebar-bg) 82%, #6297af 18%);
-  --nt-line: color-mix(in srgb, var(--notion-sidebar-bg) 65%, var(--notion-border));
-  --nt-accent: #087785;
+  --nt-panel: color-mix(in srgb, var(--notion-sidebar-bg) 78%, var(--notion-card));
+  --nt-line: var(--notion-border);
+  --nt-accent: #006d73;
 }
 .nt-tasks.dark { --nt-accent: #75d6df; --nt-panel: #27333a; }
 .nt-tasks:not(.dark)[data-tone="padrao"] {
-  --notion-bg: #f3f7fa;
-  --notion-sidebar-bg: #eaf2f5;
+  --notion-bg: #f5f8fa;
+  --notion-sidebar-bg: #eff3f5;
 }
-.nt-tasks .nt-database-heading .nt-page-heading { padding-top: 12px; }
-.nt-tasks .nt-database-heading .nt-page-heading > div:has(button.group\/icon) { display: none; }
-.nt-tasks .nt-database-heading .nt-page-heading > div:first-child { margin-bottom: 2px; }
 .nt-tasks .nt-column-menu { position: relative; width: max-content; margin: 0 0 8px auto; z-index: 24; font-size: 12px; }
 .nt-tasks .nt-column-menu summary { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 9px; border: 1px solid var(--nt-line); border-radius: 5px; background: var(--notion-card); }
 .nt-tasks .nt-column-panel { position: absolute; right: 0; top: calc(100% + 4px); width: min(300px, 80vw); max-height: 360px; overflow: auto; padding: 8px; border: 1px solid var(--nt-line); border-radius: 6px; background: var(--notion-card); box-shadow: var(--notion-shadow); }
@@ -234,8 +236,7 @@
 .nt-tasks .nt-open-task { flex: none; padding: 4px; color: var(--notion-text-muted); }
 .nt-tasks .nt-cell-value:is(:hover,:focus-visible), .nt-tasks .nt-open-task:is(:hover,:focus-visible) { color: var(--nt-accent); }
 .nt-tasks .nt-task-board { align-items: flex-start; }
-.nt-tasks .nt-task-board .nt-board-column { min-width: 0; min-height: 0; border-color: var(--nt-line); border-radius: 7px; background: var(--nt-panel); }
-.nt-tasks .nt-task-board .nt-board-column:nth-child(even) { background: color-mix(in srgb, var(--nt-panel) 84%, #84a991 16%); }
+.nt-tasks .nt-task-board .nt-board-column { min-width: 0; min-height: 0; border-color: var(--nt-line); border-radius: var(--nt-radius-panel); background: var(--nt-panel); }
 .nt-tasks .nt-task-board .nt-board-column:has(.nt-column-resize:active) { outline: 1px solid var(--nt-accent); }
 .nt-tasks .nt-task-board .nt-board-column:has([draggable="true"]) { align-self: stretch; }
 .nt-tasks .nt-task-board [draggable="true"] { border-color: var(--nt-line); }
@@ -251,7 +252,7 @@
 .nt-tasks .nt-projects details:not([open]) summary svg { transform: rotate(-90deg); }
 .nt-tasks .nt-projects progress { width: 100px; height: 6px; accent-color: var(--nt-accent); margin-left: auto; }
 .nt-tasks .nt-project-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 140px)); align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--nt-line); font-size: 13px; }
-.nt-tasks .nt-calendar-weekend { background: color-mix(in srgb, var(--notion-card) 80%, #89b6a3 20%); }
+.nt-tasks .nt-calendar-weekend { background: var(--nt-panel); }
 .nt-tasks .nt-calendar-today { outline: 1px solid var(--nt-accent); outline-offset: -1px; }
 .nt-tasks .nt-calendar-undated { padding: 6px 12px; border-bottom: 1px solid var(--nt-line); font-size: 12px; }
 .nt-tasks .nt-calendar-undated button { color: var(--nt-accent); text-align: left; padding: 3px; }
@@ -285,3 +286,127 @@
 .nt-tasks .nt-task-grid th.nt-lead { z-index: 4; background: var(--nt-panel); }
 .nt-tasks .nt-task-grid .nt-lead + .nt-pinned { left: 44px; }
 .nt-tasks .nt-task-grid .nt-tr.nt-tr-on .nt-lead, .nt-tasks .nt-task-grid .nt-tr.nt-tr-on .nt-pinned { background: color-mix(in srgb, #0e7490 7%, var(--notion-card)); }
+
+/* Superfícies e controles do editor, com o acabamento da Wiki Growth. */
+.nt-tasks :is(.nt-table-frame,.nt-calendar,.nt-list-view,.nt-gallery-card,.nt-gallery-add,.nt-task-card,.nt-column-panel,.nt-projects details) {
+  border-radius: var(--nt-radius-panel);
+}
+.nt-tasks :is(.nt-column-menu summary,.nt-inline-cell input,.nt-database-toolbar input,.nt-database-toolbar button,.nt-page-toolbar button) {
+  border-radius: var(--nt-radius-control);
+}
+.nt-tasks .nt-task-card:hover,.nt-tasks .nt-gallery-card:hover { box-shadow: var(--notion-shadow); border-color: var(--nt-accent); }
+.nt-tasks .nt-database-toolbar { border: 1px solid var(--nt-line); border-radius: var(--nt-radius-panel); background: var(--notion-card); padding: 7px 9px; }
+.nt-tasks .nt-database-toolbar [aria-pressed="true"] { color: var(--nt-accent); }
+.nt-tasks .nt-table-frame { font-size: 13px; overflow: auto; }
+.nt-tasks .nt-task-grid th { color: var(--notion-text-muted); }
+.nt-tasks .nt-sidebar-expanded { border-color: var(--nt-line); }
+.nt-tasks .nt-sidebar-expanded button:hover { color: var(--nt-accent); }
+.nt-tasks .nt-page-toolbar { background: var(--notion-bg); }
+.nt-tasks .nt-page-heading textarea { letter-spacing: -.5px; font-weight: 700; }
+.nt-tasks .nt-sidebar-resize { position: absolute; top: 0; bottom: 0; right: -3px; width: 7px; z-index: 2; cursor: col-resize; touch-action: none; }
+.nt-tasks .nt-sidebar-resize:is(:hover,:focus-visible,:active) { background: color-mix(in srgb, var(--nt-accent) 28%, transparent); }
+.nt-tasks :is(button,input,textarea,select,[tabindex]):focus-visible { outline: 2px solid var(--nt-accent); outline-offset: 2px; }
+
+/* Workspace frame shared by task pages and the Frentes IA blocks. */
+.nt-tasks .nt-workspace-main {
+  min-width: 0;
+  padding-top: 23px;
+  padding-bottom: 16px;
+}
+.nt-tasks .nt-page-header { margin-bottom: 17px; }
+.nt-tasks .nt-page-heading { padding-top: 0; }
+.nt-tasks .nt-page-title-layout {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+}
+.nt-tasks .nt-page-title-content { flex: 1; min-width: 0; }
+.nt-tasks .nt-page-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nt-tasks .nt-page-heading .nt-page-title-input {
+  font-size: 27px;
+  line-height: 1.15;
+  font-weight: 720;
+  letter-spacing: -.6px;
+  field-sizing: content;
+  min-height: 32px;
+  overflow: hidden;
+}
+.nt-tasks .nt-page-heading .nt-page-description {
+  display: block;
+  width: 100%;
+  resize: none;
+  field-sizing: content;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--notion-text-muted);
+  background: transparent;
+  margin-top: 4px;
+}
+.nt-tasks .nt-page-heading .nt-page-icon { width: 31px; height: 31px; font-size: 20px; }
+.nt-tasks .nt-page-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; color: var(--notion-text-muted); }
+.nt-tasks .nt-page-toolbar { border: 0; gap: 5px; background: transparent; }
+.nt-tasks .nt-page-toolbar button { min-height: 27px; }
+.nt-tasks .nt-page-decoration { position: relative; }
+.nt-tasks .nt-page-decoration summary { display: grid; place-items: center; border-radius: 5px; width: 29px; height: 29px; cursor: pointer; list-style: none; }
+.nt-tasks .nt-page-decoration summary::-webkit-details-marker { display: none; }
+.nt-tasks .nt-page-decoration summary:hover { background: var(--notion-hover); }
+.nt-tasks .nt-page-decoration-menu { position: absolute; right: 0; top: 34px; z-index: 55; width: 176px; padding: 4px; border: 1px solid var(--notion-border); border-radius: 7px; background: var(--notion-card); box-shadow: var(--notion-shadow); }
+.nt-tasks .nt-page-decoration-menu button { width: 100%; padding: 7px; display: flex; align-items: center; gap: 6px; border-radius: 5px; text-align: left; font-size: 12px; }
+.nt-tasks .nt-page-decoration-menu button:hover { background: var(--notion-hover); }
+
+.nt-tasks .nt-sidebar-expanded { padding: 11px 7px 0; border-right: 1px solid var(--notion-border); }
+.nt-tasks .nt-rail-heading { display: flex; justify-content: space-between; align-items: center; padding: 0 3px 7px 5px; font-size: 14px; font-weight: 600; color: var(--notion-text); }
+.nt-tasks .nt-rail-heading strong { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-weight: 600; letter-spacing: 0; }
+.nt-tasks .nt-rail-tool { display: grid; place-items: center; width: 29px; height: 29px; border: 0; color: var(--notion-text-muted); border-radius: 5px; cursor: pointer; }
+.nt-tasks .nt-rail-tool:hover { background: var(--notion-hover); }
+.nt-tasks .nt-rail-search { padding: 2px 3px 8px; }
+.nt-tasks .nt-rail-search-button { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 4px 6px; min-height: 28px; width: 100%; font-size: 12px; color: var(--notion-text-muted); border: 1px solid var(--notion-border); border-radius: 5px; background: var(--notion-card); }
+.nt-tasks .nt-rail-primary { display: grid; gap: 3px; }
+.nt-tasks .nt-rail-primary .nt-rail-page { min-height: 33px; font-weight: 630; }
+.nt-tasks .nt-rail-page { position: relative; min-height: 31px; gap: 4px; color: var(--notion-text-muted); padding-right: 5px; border-radius: 5px; }
+.nt-tasks .nt-rail-page[aria-current="page"] { background: #dfefef; color: #005d63; font-weight: 700; }
+.nt-tasks.dark .nt-rail-page[aria-current="page"] { background: #193c40; color: #a1eeee; }
+.nt-tasks .nt-rail-icon { display: grid; place-items: center; width: 17px; height: 17px; flex: none; color: inherit; font-size: 13px; }
+.nt-tasks .nt-rail-label { flex: 1; }
+.nt-tasks .nt-rail-page-actions { position: absolute; right: 3px; z-index: 2; padding: 2px; border-radius: 4px; background: var(--notion-sidebar-bg); pointer-events: none; }
+.nt-tasks .nt-rail-page:hover .nt-rail-page-actions, .nt-tasks .nt-rail-page:focus-within .nt-rail-page-actions { opacity: 1; pointer-events: auto; }
+.nt-tasks .nt-rail-shortcuts { padding: 7px 0 0; }
+.nt-tasks .nt-rail-shortcuts button { color: var(--notion-text-muted); }
+.nt-tasks .nt-rail-section-label { margin-top: 16px; }
+.nt-tasks .nt-rail-section-label button { text-transform: none; font-size: 11px; letter-spacing: .02em; font-weight: 650; }
+.nt-tasks .nt-rail-footer { padding: 6px 0; }
+.nt-tasks .nt-rail-collapsed { width: 43px; padding-top: 12px; background: var(--notion-sidebar-bg); border-right: 1px solid var(--notion-border); }
+
+.nt-tasks .nt-workstrip { padding: 5px 9px; margin-bottom: 14px; background: var(--notion-card); }
+.nt-tasks .nt-database-surface { min-width: 0; border: 1px solid var(--notion-border); border-radius: 10px; background: var(--notion-card); margin: 12px 0 20px; }
+.nt-tasks .nt-database-title { padding: 12px 15px; border-bottom: 1px solid var(--notion-border); }
+.nt-tasks .nt-database-title h3 { font-size: 15px; font-weight: 700; }
+.nt-tasks .nt-database-toolbar { display: block; border: 0; border-radius: 10px 10px 0 0; padding: 0; background: transparent; }
+.nt-tasks .nt-view-tabs { gap: 14px; min-height: 43px; padding: 0 14px; border-bottom: 1px solid var(--notion-border); align-items: stretch; }
+.nt-tasks .nt-view-tabs > div { display: flex; align-items: center; align-self: stretch; }
+.nt-tasks .nt-view-tabs > div > button { align-self: stretch; }
+.nt-tasks .nt-view-tabs button[aria-pressed] { border-radius: 0; border: 0; border-bottom: 2px solid transparent; padding: 10px 2px 8px; font-size: 13px; font-weight: 640; }
+.nt-tasks .nt-view-tabs button[aria-pressed="true"] { border-bottom-color: #00959a; color: var(--nt-accent); background: transparent; }
+.nt-tasks .nt-view-actions { padding: 8px 14px; min-height: 42px; border-bottom: 1px solid var(--notion-border); background: color-mix(in srgb, var(--notion-card) 75%, var(--notion-sidebar-bg)); }
+.nt-tasks .nt-view-actions > button:last-child { margin-left: auto; background: var(--nt-accent); }
+.nt-tasks.dark .nt-view-actions > button:last-child { background: #185d64; }
+.nt-tasks .nt-database-content { min-width: 0; padding: 12px 14px 9px; display: flex; flex-direction: column; gap: 12px; }
+.nt-tasks .nt-database-content [data-quick-filter] { padding: 0 0 8px; border-bottom: 1px solid var(--notion-border); }
+.nt-tasks .nt-database-content .nt-board { gap: 10px; padding-bottom: 10px; }
+.nt-tasks .nt-database-content .nt-task-board .nt-board-column { border-radius: 8px; background: color-mix(in srgb, var(--notion-card) 48%, var(--notion-sidebar-bg)); }
+.nt-tasks .nt-database-content .nt-task-card { border-radius: 8px; padding: 11px; box-shadow: none; }
+.nt-tasks .nt-database-content .nt-task-card:hover { box-shadow: var(--notion-shadow); }
+.nt-tasks .nt-database-content :is(.nt-table-frame, .nt-calendar, .nt-list-view) { border-radius: 6px; }
+@media (max-width: 1250px) {
+  .nt-tasks .nt-page-title-layout { flex-wrap: wrap; gap: 6px; }
+  .nt-tasks .nt-page-actions { flex: 0 1 auto; }
+  .nt-tasks .nt-view-tabs { gap: 8px; }
+}
+
+.nt-tasks .nt-rail-link { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; text-align: left; color: inherit; font: inherit; }
+
+.nt-tasks .nt-linked-base-label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--notion-text-muted); font-weight: 600; }
+.nt-tasks .nt-linked-base-label select { border: 1px solid var(--notion-border); background: var(--notion-card); color: var(--notion-text); padding: 5px 8px; border-radius: 5px; max-width: 260px; }

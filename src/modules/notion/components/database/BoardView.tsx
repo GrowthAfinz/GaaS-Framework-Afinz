@@ -127,7 +127,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
     });
   const shown = columns.filter((col) => !hiddenValues.includes(col.key === '__vazio__' ? '__vazio__' : col.value) && (!hideEmpty || rowsOf(col).length > 0));
 
-  const widthOf = (key: string) => layout.widths[key] ?? (creditBases ? 224 : 248);
+  const widthOf = (key: string) => layout.widths[key] ?? (creditBases ? 224 : 216);
   const titleKey = database.properties.find(prop => prop.type === 'title')?.id ?? 'prop_title';
   const status = database.properties.find(prop => prop.id === 'p_status');
   const deadline = database.properties.find(prop => prop.id === 'p_prazo');
@@ -160,7 +160,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
   return (
     <div>
     {layoutKey && <ColumnControls columns={shown.map(col => ({ id: col.key, label: col.name, width: widthOf(col.key) }))}
-      onResize={layout.resize} onReset={layout.reset} />}
+      onResize={layout.resize} onReset={layout.reset} label="Larguras" />}
     <div className={`nt-board flex gap-3 overflow-x-auto pb-6 pt-1 ${layoutKey ? 'nt-task-board' : ''}`}>
       {shown.length === 0 && <div className="p-4 text-xs text-[var(--notion-text-muted)]">Nada para mostrar com os filtros atuais.</div>}
       {shown.map((col) => {

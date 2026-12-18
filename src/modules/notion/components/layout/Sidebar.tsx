@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   ChevronDown,
@@ -17,6 +17,9 @@ import {
   Calendar,
   Clock,
   Lock,
+  PanelLeft,
+  House,
+  LayoutTemplate,
 } from 'lucide-react';
 import { NotionPage, NotionUser, NotionWorkspace } from '../../types/notion';
 
@@ -43,6 +46,7 @@ interface SidebarProps {
   /** Seção com itens que não são páginas do espaço (ex.: Páginas IA, que vêm das tabelas dos agentes). Fica por último, recolhida. */
   /** Número ao lado da página na barra (ex.: cards abertos de cada página de frente). */
   pageBadges?: Record<string, number>;
+  primaryPages?: { id: string; label: string; icon: React.ReactNode }[];
   virtualSection?: { title: string; items: { id: string; icon: string; title: string; count?: number; indent?: boolean }[]; activeId: string | null; onSelect: (id: string) => void };
 }
 
@@ -67,11 +71,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   sections = [],
   virtualSection,
   pageBadges,
+  primaryPages = [],
 }) => {
-  const fixedIds = new Set(sections.flatMap((s) => s.pageIds));
+  const primaryIds = new Set(primaryPages.map(page => page.id));
+  const fixedIds = new Set([...primaryIds, ...sections.flatMap((s) => s.pageIds)]);
   const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const widthKey = 'gaas.notion.sidebar.rail-width.' + (activeUserId || 'anon');
+  const clampWidth = (value: number) => Math.max(154, Math.min(350, value));
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try { const value = Number(localStorage.getItem(widthKey)); return value ? clampWidth(value) : 166; }
+    catch { return 166; }
+  });
+  const dragStart = useRef<{ x: number; width: number; scale: number } | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  useEffect(() => { try { localStorage.setItem(widthKey, String(sidebarWidth)); } catch { /* preferência local */ } }, [sidebarWidth, widthKey]);
 
   const activeUser = users.find((u) => u.id === activeUserId) || users[0];
 
@@ -86,18 +101,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
   };
 
-  const renderPageItem = (page: NotionPage, depth: number = 0) => {
+  const renderPageItem = (page: NotionPage, depth: number = 0, primary?: { label: string; icon: React.ReactNode }) => {
     const children = getChildPages(page.id);
     const hasChildren = children.length > 0;
     const isExpanded = !!expandedPages[page.id];
     const isActive = page.id === activePageId;
+    const label = primary?.label || (page.taskFronts?.length && page.title.startsWith('Tarefas | ') ? page.title.slice('Tarefas | '.length) : page.title) || 'Sem título';
 
     return (
       <div key={page.id} className="select-none">
         <div
           onClick={() => onSelectPage(page.id)}
+          title={page.title || 'Sem título'}
+          aria-current={isActive ? 'page' : undefined}
           style={{ paddingLeft: `${Math.max(6, depth * 14 + 6)}px` }}
-          className={`group flex items-center justify-between pr-2 py-[5px] rounded-md cursor-pointer transition-colors text-[13px] ${
+          className={`nt-rail-page group flex items-center justify-between pr-2 py-[5px] rounded-md cursor-pointer transition-colors text-[13px] ${
             isActive
               ? 'bg-[var(--notion-hover)] text-[var(--notion-text)] font-bold'
               : 'text-[var(--notion-text)] hover:bg-[var(--notion-hover)]'
@@ -118,13 +136,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             ) : null}
 
-            <span className="w-[18px] shrink-0 text-center text-sm leading-none" aria-hidden="true">{page.icon || '📄'}</span>
-            <span className="truncate">{page.title || 'Sem título'}</span>
+            <button type="button" className="nt-rail-link" aria-label={label}
+              onClick={event => { event.stopPropagation(); onSelectPage(page.id); }}>
+              {primary ? <span className="nt-rail-icon" aria-hidden="true">{primary.icon}</span> :
+                page.icon ? <span className="nt-rail-icon" aria-hidden="true">{page.icon}</span> : null}
+              <span className="nt-rail-label truncate">{label}</span>
+            </button>
             {pageBadges?.[page.id] != null && <span className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-[var(--notion-text-muted)] group-hover:hidden">{pageBadges[page.id]}</span>}
           </div>
 
           {/* Hover actions */}
-          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="nt-rail-page-actions flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -169,7 +191,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const favoritePages = workspace.favoritePageIds
     .map((id) => workspace.pages[id])
-    .filter((p) => p && !p.isArchived);
+    .filter((p) => p && !p.isArchived && !primaryIds.has(p.id));
 
   const rootPages = workspace.rootPageIds
     .filter((id) => !fixedIds.has(id))
@@ -180,7 +202,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const expanded = expandedSections[title] ?? defaultExpanded;
     return (
       <div key={title}>
-        <div className="mt-3 flex items-center gap-1 px-1 pb-0.5">
+        <div className="nt-rail-section-label mt-3 flex items-center gap-1 px-1 pb-0.5">
           <button
             type="button"
             aria-expanded={expanded}
@@ -206,7 +228,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const expanded = expandedSections[vs.title] ?? false;
     return (
       <div key={vs.title}>
-        <div className="mt-3 flex items-center gap-1 px-1 pb-0.5">
+        <div className="nt-rail-section-label mt-3 flex items-center gap-1 px-1 pb-0.5">
           <button
             type="button"
             aria-expanded={expanded}
@@ -241,65 +263,82 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   if (isCollapsed) {
     return (
-      <div className="fixed left-2 top-2 z-40">
+      <div className="nt-rail-collapsed flex flex-col items-center shrink-0">
         <button
           onClick={onToggleCollapse}
-          className="flex items-center justify-center h-8 w-8 rounded-md bg-[var(--notion-card)] border border-[var(--notion-border)] shadow-md text-[var(--notion-text)] hover:bg-[var(--notion-hover)]"
+          className="nt-rail-tool"
           title="Abrir barra lateral"
         >
-          <ChevronsRight size={16} />
+          <PanelLeft size={16} />
         </button>
       </div>
     );
   }
 
   return (
-    <aside className="nt-sidebar-expanded relative flex flex-col h-full w-60 shrink-0 bg-[var(--notion-sidebar-bg)] border-r border-[var(--notion-border)] select-none">
-      <div className="flex items-center gap-1.5 border-b border-[var(--notion-border)] p-2">
+    <aside ref={sidebarRef} style={{ width: sidebarWidth }} className="nt-sidebar-expanded relative flex flex-col h-full shrink-0 bg-[var(--notion-sidebar-bg)] border-r border-[var(--notion-border)] select-none">
+      <div className="nt-sidebar-resize" role="separator" aria-label="Largura da barra lateral" aria-orientation="vertical" aria-valuemin={154} aria-valuemax={350} aria-valuenow={sidebarWidth} tabIndex={0}
+        onPointerDown={event => {
+          if (event.button !== 0) return;
+          const scale = (sidebarRef.current?.getBoundingClientRect().width || sidebarWidth) / sidebarWidth;
+          dragStart.current = { x: event.clientX, width: sidebarWidth, scale };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+          if (!dragStart.current) return;
+          const start = dragStart.current;
+          setSidebarWidth(clampWidth(Math.round(start.width + (event.clientX - start.x) / start.scale)));
+        }}
+        onPointerUp={() => { dragStart.current = null; }} onPointerCancel={() => { dragStart.current = null; }}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          setSidebarWidth(width => clampWidth(width + (event.key === 'ArrowRight' ? 10 : -10)));
+        }} />
+      <div className="nt-rail-heading">
+        <strong>Tarefas</strong>
+        <button type="button" onClick={onToggleCollapse} title="Recolher barra lateral" aria-label="Recolher barra lateral" className="nt-rail-tool"><PanelLeft size={16} /></button>
+      </div>
+      <div className="nt-rail-search">
         <button
           onClick={onOpenSearch}
-          className="flex h-[30px] items-center justify-between min-w-0 flex-1 px-2 rounded-[2px] border border-[var(--notion-border)] bg-[var(--notion-card)] hover:border-[var(--notion-text-muted)] text-[13px] text-[var(--notion-text-muted)] transition-colors"
+          className="nt-rail-search-button"
         >
           <div className="flex items-center gap-1.5 min-w-0">
             <Search size={13} className="shrink-0" />
-            <span className="truncate">Buscar Tarefa ou registro</span>
+            <span className="truncate">Buscar</span>
           </div>
           <span className="shrink-0 text-[10.5px] px-1 rounded border border-[var(--notion-border)]">
             Ctrl K
           </span>
         </button>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="rounded p-1 text-[var(--notion-text)] hover:bg-[var(--notion-hover)]"
-          title="Recolher barra lateral"
-          aria-label="Recolher barra lateral"
-        >
-          <ChevronsLeft size={15} />
-        </button>
+
       </div>
 
-      {/* Atalhos: Início e Modelos (importar .md saiu da barra, 27/11/2026) */}
-      <div className="px-2 pt-2 space-y-0.5">
+      <nav aria-label="Navegação de Tarefas" className="nt-rail-primary">
+        {primaryPages.map(item => workspace.pages[item.id] && !workspace.pages[item.id].isArchived
+          ? renderPageItem(workspace.pages[item.id], 0, item) : null)}
+      </nav>
+      <div className="nt-rail-shortcuts px-2 space-y-0.5">
         <button
           onClick={() => onSelectPage(rootPages[0]?.id || '')}
           className={`flex items-center gap-2 w-full px-1.5 py-[5px] rounded-md text-[13px] text-[var(--notion-text)] hover:bg-[var(--notion-hover)] transition-colors ${activePageId === rootPages[0]?.id ? 'bg-[var(--notion-hover)] font-bold' : ''}`}
         >
-          <span className="w-[18px] text-center text-sm leading-none" aria-hidden="true">🏠</span>
+          <span className="nt-rail-icon" aria-hidden="true"><House size={15} /></span>
           <span>Início</span>
         </button>
         <button
           onClick={onOpenTemplates}
           className="flex items-center gap-2 w-full px-1.5 py-[5px] rounded-md text-[13px] text-[var(--notion-text)] hover:bg-[var(--notion-hover)] transition-colors"
         >
-          <span className="w-[18px] text-center text-sm leading-none" aria-hidden="true">✨</span>
+          <span className="nt-rail-icon" aria-hidden="true"><LayoutTemplate size={15} /></span>
           <span>Modelos</span>
         </button>
       </div>
 
 
       <div className="flex-1 overflow-y-auto px-2 pb-3">
-        {renderSection('Favoritos', favoritePages, true)}
+        {favoritePages.length > 0 && renderSection('Favoritos', favoritePages, true)}
         {sections.filter(section => section.placement === 'top').map(renderFixedSection)}
         {renderSection('Páginas', rootPages, false, (
           <button
@@ -321,7 +360,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* 4. Bottom Footer: Active User & Settings */}
-      <div className="p-2 border-t border-[var(--notion-border)] relative">
+      <div className="nt-rail-footer p-2 border-t border-[var(--notion-border)] relative">
         <div className="flex items-center justify-between">
           <button
             onClick={() => setShowUserMenu(!showUserMenu)}
@@ -362,7 +401,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {showUserMenu && (
           <div className="absolute left-2 bottom-12 z-50 w-56 rounded-lg border border-[var(--notion-border)] bg-[var(--notion-card)] p-1.5 shadow-2xl backdrop-blur-md">
             <div className="px-2 py-1 text-[10px] font-semibold text-[var(--notion-text-muted)] uppercase tracking-wider">
-              Switch Member Profile
+              Alternar perfil
             </div>
             {users.map((u) => (
               <button

@@ -15,7 +15,9 @@ export type BlockType =
   | 'table'
   | 'math'
   | 'bookmark'
-  | 'database_view';
+  | 'database_view'
+  | 'ai_fronts'
+  | 'ai_front_tasks';
 
 export type NotionColor =
   | 'default'
@@ -46,6 +48,8 @@ export interface Block {
   hasHeaderRow?: boolean;
   hasHeaderColumn?: boolean;
   databaseId?: string; // for database_view block
+  aiTaskViews?: DatabaseViewConfig[];
+  databaseViews?: DatabaseViewConfig[];
 }
 
 // User / Member Models
@@ -156,6 +160,8 @@ export interface NotionPage {
   isSmallText?: boolean;
   isFullWidth?: boolean;
   comments?: PageComment[]; // adição GaaS: comentários gravados na página
+  description?: string;
+  taskViews?: DatabaseViewConfig[];
   taskFronts?: string[]; // adição GaaS: página da base Tarefas presa a estas frentes (keys da Visão Daily)
 }
 
@@ -172,4 +178,13 @@ export interface NotionWorkspace {
   trashPageIds: string[];
   favoritePageIds: string[];
   activePageId: string;
+  aiFronts?: AiFrontDefinition[];
+}
+
+export interface AiFrontDefinition {
+  id: string;
+  title: string;
+  focus: string;
+  skill: string;
+  source: string;
 }

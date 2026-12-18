@@ -23,6 +23,7 @@ import {
   NotionUser,
   PropertyType,
 } from '../../types/notion';
+import { generateId } from '../../utils/id';
 import { PropertyHeader } from './PropertyHeader';
 import { TableView } from './TableView';
 import { BoardView } from './BoardView';
@@ -45,6 +46,7 @@ interface DatabaseViewProps {
   onOpenRowPage: (pageId: string) => void;
   onUpdateView?: (databaseId: string, viewId: string, partial: Partial<DatabaseViewConfig>) => void;
   onDeleteView?: (databaseId: string, viewId: string) => void;
+  onConfigureViews?: (databaseId: string, views: DatabaseViewConfig[], selected?: string) => void;
   onDuplicateRow?: (databaseId: string, rowId: string) => void;
   /** Exclui várias linhas com uma confirmação só (seleção na tabela). */
   onDeleteRows?: (databaseId: string, rowIds: string[]) => void;
@@ -79,6 +81,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   onOpenRowPage,
   onUpdateView,
   onDeleteView,
+  onConfigureViews,
   onDuplicateRow,
   onDeleteRows,
   readOnly = false,
@@ -91,6 +94,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [showAddViewMenu, setShowAddViewMenu] = useState(false);
+  const [organizeViews, setOrganizeViews] = useState(false);
   const [menu, setMenu] = useState<null | 'filter' | 'sort' | 'group' | 'props'>(null);
   const [filterProp, setFilterProp] = useState<string | null>(null);
 
@@ -187,9 +191,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const toolBtn = (on: boolean) => `flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border transition-colors ${on ? 'bg-blue-500/10 text-blue-600 border-blue-500/30' : 'border-[var(--notion-border)] text-[var(--notion-text-muted)] hover:bg-[var(--notion-hover)]'}`;
 
   return (
-    <div className="my-6 space-y-3">
+    <div className="nt-database-surface">
       {!layoutKey && (
-        <div className="flex items-center justify-between">
+        <div className="nt-database-title flex items-center justify-between">
           <div>
             <h3 className="text-xl font-bold tracking-tight text-[var(--notion-text)]">
               {database.title}
@@ -204,9 +208,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       )}
 
       {/* View Tabs & Action Bar */}
-      <div className="flex items-center justify-between border-b border-[var(--notion-border)] pb-1.5 flex-wrap gap-2">
+      <div className="nt-database-toolbar">
         {/* View Switcher Tabs */}
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="nt-view-tabs flex flex-wrap items-center gap-1">
           {database.views.map((view) => renaming === view.id ? (
             <input
               key={view.id}
@@ -220,6 +224,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             <div key={view.id} className="group/tab relative flex items-center">
               <button
                 onClick={() => onSetView(database.id, view.id)}
+                aria-pressed={view.id === currentView.id}
                 onDoubleClick={() => onUpdateView && setRenaming(view.id)}
                 title="Duplo clique para renomear"
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
@@ -243,6 +248,37 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             </div>
           ))}
 
+          {onConfigureViews && <div className="relative">
+            <button type="button" title="Organizar visões" aria-label="Organizar visões" aria-expanded={organizeViews}
+              onClick={() => setOrganizeViews(open => !open)} className="p-1 rounded hover:bg-[var(--notion-hover)]"><MoreHorizontal size={14} /></button>
+            {organizeViews && <div className="absolute left-0 top-7 z-50 w-48 rounded-md border border-[var(--notion-border)] bg-[var(--notion-card)] p-1 shadow-lg text-xs">
+              <button className="w-full text-left px-2 py-1.5 hover:bg-[var(--notion-hover)]" onClick={() => {
+                const id = generateId('view');
+                const next = [...database.views];
+                next.splice(next.findIndex(view => view.id === currentView.id) + 1, 0, { ...currentView, id, name: currentView.name + ' (cópia)' });
+                onConfigureViews(database.id, next, id);
+                setOrganizeViews(false);
+              }}>Duplicar visão</button>
+              {([-1, 1] as const).map(offset => {
+                const index = database.views.findIndex(view => view.id === currentView.id);
+                const target = index + offset;
+                return <button key={offset} disabled={target < 0 || target >= database.views.length}
+                  className="w-full text-left px-2 py-1.5 hover:bg-[var(--notion-hover)] disabled:opacity-40"
+                  onClick={() => {
+                    const next = [...database.views];
+                    next.splice(index, 1);
+                    next.splice(target, 0, currentView);
+                    onConfigureViews(database.id, next, currentView.id);
+                    setOrganizeViews(false);
+                  }}>{offset < 0 ? 'Mover à esquerda' : 'Mover à direita'}</button>;
+              })}
+              {currentView.type === 'gallery' && <label className="flex items-center gap-1 px-2 py-1.5">Cartões
+                <select value={currentView.cardSize || 'medium'} onChange={event => onUpdateView?.(database.id, currentView.id, { cardSize: event.target.value as DatabaseViewConfig['cardSize'] })}>
+                  <option value="small">Pequenos</option><option value="medium">Médios</option><option value="large">Grandes</option>
+                </select>
+              </label>}
+            </div>}
+          </div>}
           {/* Add View Dropdown */}
           {!readOnly && <div className="relative">
             <button
@@ -283,7 +319,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         </div>
 
         {/* Search, Filter, Sort Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="nt-view-actions flex flex-wrap items-center gap-2">
           {/* Search Input */}
           <div className="flex items-center gap-1.5 px-2 py-1 rounded border border-[var(--notion-border)] bg-[var(--notion-hover)]/50 text-xs">
             <Search size={13} className="text-[var(--notion-text-muted)]" />
@@ -412,6 +448,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         </div>
       </div>
 
+      <div className="nt-database-content">
       {qfProp && qfChips && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs" data-quick-filter={qfProp.id}>
           <span className="font-semibold text-[var(--notion-text-muted)] mr-0.5">{qfProp.name}:</span>
@@ -500,6 +537,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         <GalleryView
           database={database}
           filteredRows={filteredRows}
+          users={users}
+          visiblePropertyIds={visible}
+          cardSize={currentView.cardSize}
+          readOnly={readOnly}
           onAddRow={() => addRowWithQuick()}
           onOpenRowPage={onOpenRowPage}
         />
@@ -509,6 +550,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         <ListView
           database={database}
           filteredRows={filteredRows}
+          users={users}
+          visiblePropertyIds={visible}
+          readOnly={readOnly}
           onAddRow={() => addRowWithQuick()}
           onOpenRowPage={onOpenRowPage}
         />
@@ -526,6 +570,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           onOpenRowPage={onOpenRowPage}
         />
       )}
+      </div>
     </div>
   );
 };

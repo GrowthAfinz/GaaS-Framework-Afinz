@@ -8,9 +8,10 @@ interface PageHeaderProps {
   page: NotionPage;
   onUpdate: (partial: Partial<NotionPage>) => void;
   onEnterTitle?: () => void;
+  actions?: React.ReactNode;
 }
 
-export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterTitle }) => {
+export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterTitle, actions }) => {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [isRepositioning, setIsRepositioning] = useState(false);
@@ -88,27 +89,9 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterT
         </div>
       )}
 
-      {/* Action Buttons row (Add icon, Add cover) when not already present */}
-      <div className="nt-page-inset nt-page-heading px-12 pt-4">
-        <div className="flex items-center gap-3 opacity-0 group-hover/header:opacity-100 transition-opacity mb-2 text-xs text-[var(--notion-text-muted)]">
-          {!hasIcon && (
-            <button
-              onClick={() => setShowEmojiPicker(true)}
-              className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)] transition-colors"
-            >
-              <Smile size={14} /> Adicionar ícone
-            </button>
-          )}
-          {!hasCover && (
-            <button
-              onClick={() => setShowCoverPicker(true)}
-              className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)] transition-colors"
-            >
-              <ImageIcon size={14} /> Adicionar capa
-            </button>
-          )}
-        </div>
-
+      <div className="nt-page-inset nt-page-heading">
+        <div className="nt-page-title-layout">
+          <div className="nt-page-title-content">
         {/* Cover picker if cover wasn't present */}
         {!hasCover && showCoverPicker && (
           <div className="relative">
@@ -120,12 +103,13 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterT
           </div>
         )}
 
+        <div className="nt-page-title-row">
         {/* Icon Picker & Badge */}
         {hasIcon && (
-          <div className="relative -mt-10 mb-4 inline-block">
+          <div className="relative shrink-0">
             <button
               onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-              className="group/icon flex items-center justify-center text-6xl h-20 w-20 rounded-xl bg-[var(--notion-bg)] hover:bg-[var(--notion-hover)] border border-[var(--notion-border)] shadow-sm transition-transform hover:scale-105"
+              className="group/icon nt-page-icon flex items-center justify-center rounded-md hover:bg-[var(--notion-hover)]"
               title="Trocar ícone"
             >
               <span>{page.icon}</span>
@@ -165,9 +149,26 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterT
           }}
           placeholder="Sem título"
           rows={1}
-          className="w-full bg-transparent text-4xl font-bold tracking-tight text-[var(--notion-text)] focus:outline-none resize-none placeholder-[var(--notion-text-muted)]/40 leading-tight"
+          className="nt-page-title-input w-full bg-transparent font-bold tracking-tight text-[var(--notion-text)] focus:outline-none resize-none placeholder-[var(--notion-text-muted)]/40 leading-tight"
           style={{ height: 'auto' }}
         />
+        </div>
+        {page.description !== undefined && <textarea rows={1} className="nt-page-description" aria-label="Descrição da página" placeholder="Descrição da página" value={page.description} onChange={event => onUpdate({ description: event.target.value })} />}
+          </div>
+          <div className="nt-page-actions">
+            {actions}
+            <details className="nt-page-decoration">
+              <summary title="Ícone, capa e descrição" aria-label="Ícone, capa e descrição"><ImageIcon size={15} /></summary>
+              <div className="nt-page-decoration-menu">
+                {!hasIcon && <button type="button" onClick={() => setShowEmojiPicker(true)}><Smile size={14} /> Adicionar ícone</button>}
+                {!hasCover && <button type="button" onClick={() => setShowCoverPicker(true)}><ImageIcon size={14} /> Adicionar capa</button>}
+                {page.description === undefined
+                  ? <button type="button" onClick={() => onUpdate({ description: '' })}>Adicionar descrição</button>
+                  : <button type="button" onClick={() => onUpdate({ description: '' })}>Limpar descrição</button>}
+              </div>
+            </details>
+          </div>
+        </div>
       </div>
     </div>
   );

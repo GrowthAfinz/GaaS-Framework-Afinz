@@ -1,3 +1,4 @@
+import { LayoutGrid, Sparkles } from 'lucide-react';
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { downloadPageMarkdown, taskPageScope } from './utils/markdownExporter';
 import { useNotion } from './store/useNotionStore';
@@ -17,6 +18,8 @@ import { TaskCardFooter, type DailyPulse } from './gaas/TaskCardFooter';
 import { TasksHome } from './gaas/TasksHome';
 import { WorkStrip } from './gaas/WorkStrip';
 import { AiPages } from './gaas/AiPages';
+import { AiFrontsPanel } from './gaas/AiFrontsPanel';
+import { AI_FRONTS, AI_FRONTS_PAGE, AI_FRONT_TAG, defaultAiTaskViews, getAiFronts, type AiFrontId } from './gaas/aiFronts';
 import { AI_SECTIONS, cardDraft, loadAiCards, loadAiPages, sectionCount, type AiCardLink, type AiPage, type AiSection } from './gaas/aiPagesData';
 import { NotionEditContext, type NotionEditApi } from './components/database/editContext';
 import { CREDIT_BASES_TITLE, configureCreditBases, creditStageTeam, isCreditBases } from './gaas/creditBases';
@@ -26,7 +29,7 @@ import { GaasSettingsModal } from './gaas/GaasPanels';
 import { useAuth } from '../../context/AuthContext';
 import { newWork, subtaskProgress, type Initiative, type WorkItem } from '../../components/growth-learning/development/workModel';
 import { taskError } from '../../components/growth-learning/development/developmentService';
-import type { Block, DatabaseRow, NotionColor, NotionDatabase, NotionPage, NotionUser, NotionWorkspace, SelectOption } from './types/notion';
+import type { Block, DatabaseViewConfig, DatabaseRow, NotionColor, NotionDatabase, NotionPage, NotionUser, NotionWorkspace, SelectOption } from './types/notion';
 import { generateId } from './utils/id';
 import { createTask, diff, loadNotion, pushChanges, saveLocalPrefs, saveTask, snapshot, type NotionContext, type Snapshot } from './gaas/notionData';
 import { readTone, saveTone, type NotionTone } from './gaas/tones';
@@ -156,7 +159,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   }, [flush]);
 
   /* ---------- base Tarefas: criar vira tarefa real, excluir vira "Cancelada" ---------- */
-  const addRow = useCallback((databaseId: string, initialProps: Record<string, any> = {}) => {
+  const addRow = useCallback((databaseId: string, initialProps: Record<string, any> = {}, aiFront?: AiFrontId) => {
     if (databaseId !== TASKS_DB) {
       if (!isCreditBases(databaseId)) return addRowToDatabase(databaseId, initialProps);
       const db = latest.current.databases[databaseId];
@@ -183,7 +186,8 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
     const fields = rowPatch(empty, { id: '', pageId: '', properties: { ...initialProps, ...moduleProps, prop_title: initialProps.prop_title || 'Nova tarefa' } }, props, latest.current.users);
     const base = newWork(fields.workspace || (fields.front_key === GAAS_FRONT || !fields.front_key ? 'sdd' : workspaceOfFront(fields.front_key)), fields.work_type || 'task');
     setStatus('saving');
-    void createTask({ ...fields, title: fields.title || 'Nova tarefa' }, base).then(saved => {
+    const details = aiFront ? { ...(fields.details || base.details), [AI_FRONT_TAG]: aiFront } : fields.details;
+    void createTask({ ...fields, ...(details ? { details } : {}), title: fields.title || 'Nova tarefa' }, base).then(saved => {
       ctx.tasks.set(saved.id, saved);
       // Frente, projetos e BU/parceiro já foram gravados na própria Tarefa.
       const baseRow = taskToRow(saved, props, latest.current.users, {}, ctx.projects, ctx.initiatives);
@@ -518,22 +522,31 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
         return user;
       },
       renameProperty: (dbId, propId, name) => patchDb(dbId, db => ({ ...db, properties: db.properties.map(p => (p.id === propId ? { ...p, name } : p)) })),
-      deleteProperty: (dbId, propId) =>
-        patchDb(dbId, db => ({
-          ...db,
-          properties: db.properties.filter(p => p.id !== propId),
-          rows: db.rows.map(r => { const { [propId]: _gone, ...rest } = r.properties; return { ...r, properties: rest }; }),
-          views: db.views.map(v => ({
-            ...v,
-            visiblePropertyIds: v.visiblePropertyIds.filter(id => id !== propId),
-            filters: (v.filters || []).filter(f => f.propertyId !== propId),
-            sorts: (v.sorts || []).filter(s => s.propertyId !== propId),
-            groupByPropertyId: v.groupByPropertyId === propId ? undefined : v.groupByPropertyId,
-            datePropertyId: v.datePropertyId === propId ? undefined : v.datePropertyId,
-          })),
-        })),
+      deleteProperty: (dbId, propId) => patchWorkspace(prev => {
+        const db = prev.databases[dbId];
+        if (!db) return prev;
+        const removeProperty = (views: DatabaseViewConfig[]) => views.map(view => ({
+          ...view,
+          visiblePropertyIds: view.visiblePropertyIds.filter(id => id !== propId),
+          filters: (view.filters || []).filter(filter => filter.propertyId !== propId),
+          sorts: (view.sorts || []).filter(sort => sort.propertyId !== propId),
+          groupByPropertyId: view.groupByPropertyId === propId ? undefined : view.groupByPropertyId,
+          datePropertyId: view.datePropertyId === propId ? undefined : view.datePropertyId,
+        }));
+        const pages = Object.fromEntries(Object.entries(prev.pages).map(([id, page]) => [id, page.databaseId === dbId && page.taskViews ? { ...page, taskViews: removeProperty(page.taskViews) } : page]));
+        const blocks = Object.fromEntries(Object.entries(prev.blocks).map(([id, block]) => {
+          if (block.databaseId === dbId && block.databaseViews) return [id, { ...block, databaseViews: removeProperty(block.databaseViews) }];
+          if (dbId === TASKS_DB && block.type === 'ai_front_tasks' && block.aiTaskViews) return [id, { ...block, aiTaskViews: removeProperty(block.aiTaskViews) }];
+          return [id, block];
+        }));
+        return { ...prev, pages, blocks, databases: { ...prev.databases, [dbId]: {
+          ...db, properties: db.properties.filter(property => property.id !== propId),
+          rows: db.rows.map(row => { const { [propId]: _gone, ...rest } = row.properties; return { ...row, properties: rest }; }),
+          views: removeProperty(db.views),
+        } } };
+      }),
     };
-  }, [ctx, patchDb, pushOption]);
+  }, [ctx, patchDb, pushOption, patchWorkspace]);
   useEffect(() => {
     if (activePage) patchWorkspace(prev => configureCreditBases(prev, activePage.id, ctx.partners.map(p => ({ ...p, color: notionColor(p.color) }))));
   }, [activePage, patchWorkspace]);
@@ -622,9 +635,9 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   }, [ctx.canEditTasks, applyTaskChanges, openTaskWindow, showToast]);
 
   /* ---------- páginas por frente (fixas na lateral) e tom do fundo ---------- */
-  const fixedPageIds = useMemo(() => new Set([TASKS_PAGE, ...ctx.taskPages.map(d => d.id)]), [ctx.taskPages]);
+  const fixedPageIds = useMemo(() => new Set([TASKS_PAGE, AI_FRONTS_PAGE, ...ctx.taskPages.map(d => d.id)]), [ctx.taskPages]);
   const sidebarSections = useMemo(() => [
-    { title: 'Frentes', defaultExpanded: true, placement: 'top' as const, pageIds: [TASKS_PAGE, ...ctx.taskPages.filter(d => d.section === 'frentes').map(d => d.id)] },
+    { title: 'Frentes', defaultExpanded: true, placement: 'top' as const, pageIds: ctx.taskPages.filter(d => d.section === 'frentes').map(d => d.id) },
     { title: 'Desenvolvimento', placement: 'bottom' as const, pageIds: ctx.taskPages.filter(d => d.section === 'dev').map(d => d.id) },
   ], [ctx.taskPages]);
   const archiveGuarded = useCallback((pageId: string) => {
@@ -636,6 +649,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   // Visão escolhida em cada página da base Tarefas: de cada pessoa, para uma página não trocar a visão da outra.
   const viewsKey = `gaas.notion.pageviews.${ctx.me || 'anon'}`;
   const [viewByPage, setViewByPage] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(viewsKey) || '{}'); } catch { return {}; } });
+  const [newAiFront, setNewAiFront] = useState<AiFrontId>('aquisicao');
   useEffect(() => { try { localStorage.setItem(viewsKey, JSON.stringify(viewByPage)); } catch { /* preferência local */ } }, [viewByPage, viewsKey]);
   /** Página onde a tarefa aparece: a da frente dela; sem página própria, a Geral. */
   const pageOfTask = useCallback((taskId: string) => {
@@ -701,13 +715,12 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
     const tid = taskIdOfRow(pageId);
     if (tid) { duplicateTask(tid); return; }
     const ws = latest.current;
-    if (ws.pages[pageId]?.databaseId === TASKS_DB) { showToast('A base de tarefas é única. Duplique as tarefas, uma a uma.'); return; }
     const pages: Record<string, NotionPage> = {}, blocks: Record<string, Block> = {}, databases: Record<string, NotionDatabase> = {};
     const now = new Date().toISOString();
     const copy = (id: string, parentId: string | null, top: boolean): string => {
       const p = ws.pages[id], nid = generateId('page');
       let databaseId = p.databaseId;
-      if (p.databaseId && ws.databases[p.databaseId]) {
+      if (p.databaseId && p.databaseId !== TASKS_DB && ws.databases[p.databaseId]) {
         const src = ws.databases[p.databaseId], ndb = generateId(isCreditBases(p.databaseId) ? 'db_credit_bases' : 'db');
         const rows = src.rows.map(r => {
           const rp = ws.pages[r.pageId];
@@ -798,12 +811,12 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   }, [ctx.tasks, dailyPulse]);
 
   /** Sub Tarefas com prazo aparecem no Calendário (só lá): abrem a janela da Tarefa e arrastar muda o prazo. */
-  const subtaskCalendarRows = useCallback((fronts: string[]): DatabaseRow[] => {
+  const subtaskCalendarRows = useCallback((fronts: string[], includeGaas = false): DatabaseRow[] => {
     const props = workspace.databases[TASKS_DB]?.properties || [];
     const statusName = (k: string) => props.find(p => p.id === 'p_status')?.options?.find(o => o.id === k)?.name || '';
     const frontName = (k: string | null | undefined) => props.find(p => p.id === 'p_frente')?.options?.find(o => o.id === k)?.name || '';
     return [...ctx.tasks.values()]
-      .filter(t => t.parent_task_id && t.due_date && !['concluida', 'cancelada'].includes(t.status) && (!fronts.length ? t.front_key !== GAAS_FRONT : fronts.includes(String(t.front_key || ''))))
+      .filter(t => t.parent_task_id && t.due_date && !['concluida', 'cancelada'].includes(t.status) && (!fronts.length ? includeGaas || t.front_key !== GAAS_FRONT : fronts.includes(String(t.front_key || ''))))
       .map(t => ({ id: taskRowId(t.id), pageId: taskRowId(t.id), properties: {
         prop_title: `↳ ${t.title}`, p_prazo: t.due_date, p_status: statusName(t.status), p_frente: frontName(t.front_key),
       } }));
@@ -811,23 +824,35 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
 
   // Database renderer helper for embedding database views into any block or page
   const renderDatabase = useCallback(
-    (databaseId: string, pageId?: string) => {
+    (databaseId: string, pageId?: string, blockId?: string) => {
       const raw = workspace.databases[databaseId];
+      const block = blockId ? workspace.blocks[blockId] : undefined;
       if (raw && databaseId === TASKS_DB) {
         // Página por frente: só as tarefas das frentes dela. Geral (ou base embutida): todas as frentes de negócio, sem o SDD.
         const page = pageId ? workspace.pages[pageId] : undefined;
         const { scope, rows } = taskPageScope(raw, page);
         const single = scope.length <= 1;
-        const kept = single ? raw.views.filter(v => v.groupByPropertyId !== 'p_frente') : raw.views;
-        const views = kept.length ? kept : raw.views;
-        const viewKey = pageId || 'embutida';
+        const sourceViews = block ? block.databaseViews?.length ? block.databaseViews : raw.views : page?.taskViews?.length ? page.taskViews : raw.views;
+        const kept = single ? sourceViews.filter(v => v.groupByPropertyId !== 'p_frente') : sourceViews;
+        const views = kept.length ? kept : sourceViews;
+        const viewKey = blockId || pageId || 'embutida';
         const pick = viewByPage[viewKey];
         const currentViewId = views.some(v => v.id === pick) ? pick : views.some(v => v.id === raw.currentViewId) ? raw.currentViewId : views[0].id;
         const db = { ...raw, rows, views, currentViewId };
+        const configureViews = (_id: string, next: DatabaseViewConfig[], selected?: string) => {
+          if (blockId && block) {
+            updateBlock(blockId, { databaseViews: next });
+          } else if (pageId && page) {
+            updatePage(pageId, { taskViews: next });
+          } else {
+            patchWorkspace(ws => ({ ...ws, databases: { ...ws.databases, [databaseId]: { ...ws.databases[databaseId], views: next } } }));
+          }
+          if (selected) setViewByPage(prev => ({ ...prev, [viewKey]: selected }));
+        };
         return (
           <>
-          <WorkStrip key={viewKey} tasks={[...ctx.tasks.values()]} myName={users.find(u => u.id === ctx.me)?.name || null}
-            fronts={page?.taskFronts || []} onOpenTask={id => { setPeekPageId(taskRowId(id)); setPeekDatabaseId(TASKS_DB); }} />
+          {!blockId && <WorkStrip key={viewKey} tasks={[...ctx.tasks.values()]} myName={users.find(u => u.id === ctx.me)?.name || null}
+            fronts={page?.taskFronts || []} onOpenTask={id => { setPeekPageId(taskRowId(id)); setPeekDatabaseId(TASKS_DB); }} />}
           <DatabaseView
             key={viewKey}
             database={db}
@@ -836,18 +861,27 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
             onUpdateRow={updateRow}
             onAddRow={(id, props = {}) => addRow(id, props.p_frente || !scope.length ? props : { ...props, p_frente: scope[0] })}
             quickFilter={single && page?.taskFronts?.length
-              ? { propertyId: 'p_projeto', hiddenByDefault: [], scope: ctx.projects.filter(pr => !pr.archived && (page.taskFronts || []).includes(pr.frente_key)).map(pr => pr.name), storageKey: `gaas.notion.chips.proj.${ctx.me || 'anon'}.${pageId}` }
-              : { propertyId: 'p_frente', hiddenByDefault: [], scope, storageKey: `gaas.notion.chips.${ctx.me || 'anon'}.${!pageId || pageId === TASKS_PAGE ? databaseId : pageId}` }}
+              ? { propertyId: 'p_projeto', hiddenByDefault: [], scope: ctx.projects.filter(pr => !pr.archived && (page.taskFronts || []).includes(pr.frente_key)).map(pr => pr.name), storageKey: `gaas.notion.chips.proj.${ctx.me || 'anon'}.${viewKey}` }
+              : { propertyId: 'p_frente', hiddenByDefault: [], scope, storageKey: `gaas.notion.chips.${ctx.me || 'anon'}.${blockId || (!pageId || pageId === TASKS_PAGE ? databaseId : pageId)}` }}
             calendarExtraRows={subtaskCalendarRows(page?.taskFronts || [])}
+            readOnly={!ctx.canEditTasks}
             cardFooter={taskCardFooter}
             cardHides={['p_subtarefas', 'p_prazo', ...(single ? ['p_frente'] : [])]}
             onDeleteRow={deleteRow}
             onDeleteRows={deleteRows}
             onAddProperty={addDatabaseProperty}
             onSetView={(_db, viewId) => setViewByPage(prev => ({ ...prev, [viewKey]: viewId }))}
-            onAddView={(id, name, type) => { addDatabaseView(id, name, type); setViewByPage(prev => { const { [viewKey]: _old, ...rest } = prev; return rest; }); }}
-            onUpdateView={updateDatabaseView}
-            onDeleteView={deleteView}
+            onAddView={(id, name, type) => {
+              const viewId = generateId('view');
+              configureViews(id, [...views, {
+                id: viewId, name, type, visiblePropertyIds: raw.properties.map(prop => prop.id), sorts: [], filters: [],
+                ...(type === 'board' ? { groupByPropertyId: 'p_status' } : {}),
+                ...(type === 'calendar' ? { datePropertyId: 'p_prazo' } : {}),
+              }], viewId);
+            }}
+            onUpdateView={(id, viewId, patch) => configureViews(id, views.map(view => view.id === viewId ? { ...view, ...patch } : view))}
+            onDeleteView={(id, viewId) => { if (views.length > 1) configureViews(id, views.filter(view => view.id !== viewId)); }}
+            onConfigureViews={configureViews}
             onDuplicateRow={duplicateRow}
             onOpenRowPage={(rowPageId: string) => {
               setPeekPageId(rowPageId);
@@ -866,15 +900,22 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       }
 
       const creditBases = isCreditBases(databaseId);
-      const selectedView = viewByPage[databaseId];
-      const db = creditBases && raw.views.some(view => view.id === selectedView)
-        ? { ...raw, currentViewId: selectedView }
-        : raw;
+      const viewKey = blockId || databaseId;
+      const views = block?.databaseViews?.length ? block.databaseViews : raw.views;
+      const personalSelection = Boolean(blockId || creditBases);
+      const selectedView = personalSelection ? viewByPage[viewKey] : raw.currentViewId;
+      const currentViewId = views.some(view => view.id === selectedView) ? selectedView : views.some(view => view.id === raw.currentViewId) ? raw.currentViewId : views[0].id;
+      const db = { ...raw, views, currentViewId };
+      const configureViews = (_id: string, next: DatabaseViewConfig[], selected?: string) => {
+        if (blockId && block) updateBlock(blockId, { databaseViews: next });
+        else patchDb(databaseId, current => ({ ...current, views: next, currentViewId: !personalSelection && selected ? selected : next.some(view => view.id === current.currentViewId) ? current.currentViewId : next[0].id }));
+        if (selected && personalSelection) setViewByPage(prev => ({ ...prev, [viewKey]: selected }));
+      };
 
       return (
         <DatabaseView
           database={db}
-          layoutKey={creditBases ? `gaas.notion.columns.${ctx.me || 'anon'}.${databaseId}` : undefined}
+          layoutKey={creditBases || blockId ? `gaas.notion.columns.${ctx.me || 'anon'}.${viewKey}` : undefined}
           creditBases={creditBases}
           users={users}
           onUpdateRow={updateRow}
@@ -882,17 +923,14 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
           onDeleteRow={deleteRow}
             onDeleteRows={deleteRows}
           onAddProperty={addDatabaseProperty}
-          onSetView={creditBases ? (id, viewId) => setViewByPage(prev => ({ ...prev, [id]: viewId })) : setDatabaseView}
-          onAddView={creditBases ? (id, name, type) => {
-            addDatabaseView(id, name, type);
-            setViewByPage(prev => {
-              const next = { ...prev };
-              delete next[id];
-              return next;
-            });
-          } : addDatabaseView}
-          onUpdateView={updateDatabaseView}
-          onDeleteView={deleteView}
+          onSetView={personalSelection ? (_id, viewId) => setViewByPage(prev => ({ ...prev, [viewKey]: viewId })) : setDatabaseView}
+          onAddView={(id, name, type) => {
+            const viewId = generateId('view');
+            configureViews(id, [...views, { id: viewId, name, type, visiblePropertyIds: raw.properties.map(prop => prop.id), sorts: [], filters: [] }], viewId);
+          }}
+          onUpdateView={(id, viewId, patch) => configureViews(id, views.map(view => view.id === viewId ? { ...view, ...patch } : view))}
+          onDeleteView={(id, viewId) => { if (views.length > 1) configureViews(id, views.filter(view => view.id !== viewId)); }}
+          onConfigureViews={configureViews}
           onDuplicateRow={duplicateRow}
           onOpenRowPage={(pageId: string) => {
             setPeekPageId(pageId);
@@ -904,6 +942,11 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
     [
       workspace.databases,
       workspace.pages,
+      workspace.blocks,
+      updatePage,
+      updateBlock,
+      patchWorkspace,
+      patchDb,
       viewByPage,
       users,
       updateRow,
@@ -946,7 +989,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       ? 'font-mono'
       : 'nt-wiki-font';
 
-  const hasBoard = Boolean(activePage.databaseId || activePage.blockIds.some(id => workspace.blocks[id]?.type === 'database_view'));
+  const hasBoard = Boolean(activePage.databaseId || activePage.blockIds.some(id => ['database_view', 'ai_front_tasks'].includes(workspace.blocks[id]?.type)));
   // Página de texto fica na coluna de leitura; página com base ganha a coluna larga centralizada (fecha a lateral e o conteúdo vem para o meio).
   const widthClass = activePage.isFullWidth || hasBoard ? 'nt-page-wide' : 'max-w-4xl mx-auto';
   const textScaleClass = activePage.isSmallText ? 'text-xs' : 'text-sm';
@@ -958,6 +1001,10 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       <Sidebar
         workspace={workspace}
         pageBadges={sidebarBadges}
+        primaryPages={[
+          { id: TASKS_PAGE, label: workspace.pages[TASKS_PAGE]?.title === 'Tarefas e acompanhamento' ? 'Geral' : workspace.pages[TASKS_PAGE]?.title || 'Geral', icon: <LayoutGrid size={15} /> },
+          { id: AI_FRONTS_PAGE, label: workspace.pages[AI_FRONTS_PAGE]?.title || 'Frentes IA', icon: <Sparkles size={15} /> },
+        ]}
         activePageId={aiSection ? '' : activePage.id}
         users={users}
         activeUserId={activeUser.id}
@@ -987,22 +1034,21 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
         </main>
       ) : (
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto">
-        <Topbar
-          page={activePage}
-          onUpdatePage={(partial) => updatePage(activePage.id, partial)}
-          onToggleFavorite={() => toggleFavorite(activePage.id)}
-          onArchivePage={() => archiveGuarded(activePage.id)}
-          tone={tone}
-          onSetTone={theme === 'dark' ? undefined : setTone}
-          onDuplicatePage={() => duplicatePage(activePage.id)}
-          onExportJSON={exportJSON}
-          onExportMarkdown={() => downloadPageMarkdown(activePage, workspace, users)}
-        />
-
-        <div className={`flex-1 w-full ${widthClass} ${textScaleClass} transition-all duration-150`}>
+        <div className={`nt-workspace-main flex-1 w-full ${widthClass} ${textScaleClass}`}>
           {/* Page Header (Cover, Icon, Title) */}
           <PageHeader
             page={activePage}
+            actions={<Topbar
+              page={activePage}
+              onUpdatePage={(partial) => updatePage(activePage.id, partial)}
+              onToggleFavorite={() => toggleFavorite(activePage.id)}
+              onArchivePage={() => archiveGuarded(activePage.id)}
+              tone={tone}
+              onSetTone={theme === 'dark' ? undefined : setTone}
+              onDuplicatePage={() => duplicatePage(activePage.id)}
+              onExportJSON={exportJSON}
+              onExportMarkdown={() => downloadPageMarkdown(activePage, workspace, users)}
+            />}
             onUpdate={(partial) => updatePage(activePage.id, partial)}
             onEnterTitle={() => {
               if (activePage.blockIds.length > 0) {
@@ -1031,6 +1077,88 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
               onAddBlock={addBlock}
               onMoveBlock={moveBlock}
               renderDatabase={renderDatabase}
+              renderCustomBlock={block => {
+                if (block.type === 'database_view') {
+                  return <section aria-label="Base vinculada">
+                    <label className="nt-linked-base-label">Base vinculada
+                      <select value={block.databaseId || ''} onChange={event => updateBlock(block.id, { databaseId: event.target.value || undefined, databaseViews: undefined })}>
+                        <option value="">Escolher base</option>
+                        {Object.values(workspace.databases).map(db => <option key={db.id} value={db.id}>{db.title}</option>)}
+                      </select>
+                    </label>
+                    {block.databaseId && renderDatabase(block.databaseId, activePage.id, block.id)}
+                  </section>;
+                }
+                const aiFronts = workspace.aiFronts || AI_FRONTS;
+                if (block.type === 'ai_fronts') return <AiFrontsPanel tasks={[...ctx.tasks.values()]} canEdit={ctx.canEditTasks} fronts={aiFronts} onOpenTask={openTaskWindow}
+                  onSaveFront={front => {
+                    if (!ctx.canEditTasks) return;
+                    patchWorkspace(prev => {
+                      const current = prev.aiFronts || AI_FRONTS;
+                      return { ...prev, aiFronts: current.some(item => item.id === front.id)
+                        ? current.map(item => item.id === front.id ? front : item) : [...current, front] };
+                    });
+                  }}
+                  onSaveTask={async (task, patch) => {
+                    if (!ctx.canEditTasks || !ctx.tasks.has(task.id)) throw new Error('Seu acesso não permite alterar esta tarefa.');
+                    try { applyTaskChanges([await saveTask(task, patch)]); }
+                    catch (error) { throw new Error(taskError(error)); }
+                  }}
+                  onLinkTask={async (id, front, linked) => {
+                    const task = ctx.tasks.get(id);
+                    if (!task || !ctx.canEditTasks) throw new Error('Seu acesso não permite alterar esta tarefa.');
+                    const ids = new Set((task.details?.[AI_FRONT_TAG] || '').split(',').filter(Boolean));
+                    if (linked) ids.add(front); else ids.delete(front);
+                    try { applyTaskChanges([await saveTask(task, { details: { ...task.details, [AI_FRONT_TAG]: [...ids].join(',') } })]); }
+                    catch (error) { throw new Error(taskError(error)); }
+                  }} />;
+                const raw = workspace.databases[TASKS_DB];
+                if (block.type !== 'ai_front_tasks' || !raw) return null;
+                const ids = new Set([...ctx.tasks.values()].filter(task => !task.parent_task_id && getAiFronts(task, aiFronts).length).map(task => task.id));
+                const views = block.aiTaskViews?.length ? block.aiTaskViews : defaultAiTaskViews(raw.properties);
+                const selected = viewByPage[block.id];
+                const db = {
+                  ...raw, title: 'Trabalhos das Frentes IA',
+                  rows: raw.rows.filter(row => ids.has(taskIdOfRow(row.id) || '')),
+                  views, currentViewId: views.some(view => view.id === selected) ? selected : views[0].id,
+                };
+                return <section aria-label="Trabalhos das Frentes IA" className="my-5 min-w-0">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-semibold">Trabalhos das Frentes IA</h2>
+                    {ctx.canEditTasks && <label className="flex items-center gap-2 text-xs">Frente IA para novas tarefas
+                      <select className="rounded border px-2 py-1 bg-transparent" value={newAiFront} onChange={event => setNewAiFront(event.target.value as AiFrontId)}>
+                        {aiFronts.map(front => <option value={front.id} key={front.id}>{front.title}</option>)}
+                      </select>
+                    </label>}
+                  </div>
+                  <DatabaseView key={block.id} database={db} users={users}
+                    layoutKey={`gaas.notion.columns.${ctx.me || 'anon'}.${block.id}`}
+                    readOnly={!ctx.canEditTasks}
+                    calendarExtraRows={subtaskCalendarRows([], true).filter(row => ids.has(ctx.tasks.get(taskIdOfRow(row.id) || '')?.parent_task_id || ''))}
+                    cardFooter={taskCardFooter} onUpdateRow={updateRow}
+                    onAddRow={(id, props) => addRow(id, props, newAiFront)}
+                    onDeleteRow={deleteRow} onDeleteRows={deleteRows} onDuplicateRow={duplicateRow}
+                    onAddProperty={addDatabaseProperty}
+                    onSetView={(_id, view) => setViewByPage(prev => ({ ...prev, [block.id]: view }))}
+                    onAddView={(_id, name, type) => {
+                      const id = generateId('view');
+                      updateBlock(block.id, { aiTaskViews: [...views, {
+                        id, name, type, visiblePropertyIds: raw.properties.map(prop => prop.id), sorts: [], filters: [],
+                        ...(type === 'board' ? { groupByPropertyId: 'p_status' } : {}),
+                        ...(type === 'calendar' ? { datePropertyId: 'p_prazo' } : {}),
+                      }] });
+                      setViewByPage(prev => ({ ...prev, [block.id]: id }));
+                    }}
+                    onUpdateView={(_id, viewId, patch) => updateBlock(block.id, { aiTaskViews: views.map(view => view.id === viewId ? { ...view, ...patch } : view) })}
+                    onDeleteView={(_id, viewId) => { if (views.length > 1) updateBlock(block.id, { aiTaskViews: views.filter(view => view.id !== viewId) }); }}
+                    onConfigureViews={(_id, next, selected) => {
+                      updateBlock(block.id, { aiTaskViews: next });
+                      if (selected) setViewByPage(prev => ({ ...prev, [block.id]: selected }));
+                    }}
+                    onOpenRowPage={id => { setPeekPageId(id); setPeekDatabaseId(TASKS_DB); }}
+                  />
+                </section>;
+              }}
               compactEnd={activePage.id === 'page_inicio'}
             />
           )}

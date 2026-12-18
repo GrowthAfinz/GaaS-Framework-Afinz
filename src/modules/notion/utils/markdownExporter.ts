@@ -79,6 +79,7 @@ export function pageMarkdown(page: NotionPage, workspace: NotionWorkspace, users
   }).join('\n\n');
   return [
     `# ${page.title || 'Sem título'}`,
+    page.description,
     page.databaseId && renderDatabase(page.databaseId),
     serializeBlocks(page.blockIds, true),
   ].filter(Boolean).join('\n\n') + '\n';

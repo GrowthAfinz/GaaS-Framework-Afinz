@@ -56,7 +56,7 @@ export function WorkStrip({ tasks, myName, fronts, onOpenTask }: Props) {
     </button>
   );
   return (
-    <div className="mb-2 rounded-lg border border-[var(--notion-border)] px-2 py-1.5">
+    <div className="nt-workstrip rounded-lg border border-[var(--notion-border)] px-2 py-1.5">
       <div className="flex flex-wrap items-center gap-1">
         {tab('mine', <ListChecks size={13} />, 'Minhas Sub Tarefas', myName ? mine.length : null)}
         {tab('loose', <Inbox size={13} />, 'Registros da Daily sem Tarefa (30 dias)', loose ? loose.length : null)}
