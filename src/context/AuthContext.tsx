@@ -8,7 +8,6 @@ interface AuthContextType {
     loading: boolean;
     signInWithEmail: (email: string) => Promise<void>;
     signInWithPassword: (email: string, password: string) => Promise<void>;
-    signUpEmail: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
     resetPassword: (email: string) => Promise<void>;
     updatePassword: (password: string) => Promise<void>;
@@ -16,6 +15,17 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const corporateEmail = (email: string | undefined): string => {
+    const normalized = (email ?? '').trim().toLowerCase();
+    if (!/^[^\s@]+@afinz\.com\.br$/.test(normalized)) {
+        throw new Error('Use seu e-mail corporativo @afinz.com.br. Solicite acesso ao administrador do GaaS.');
+    }
+    return normalized;
+};
+
+const hasCorporateEmail = (session: Session | null): session is Session =>
+    Boolean(session && /^[^\s@]+@afinz\.com\.br$/i.test(session.user.email ?? ''));
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<User | null>(null);
@@ -33,7 +43,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             try {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (cancelled) return;
-                if (session) {
+                if (hasCorporateEmail(session)) {
                     setSession(session);
                     setUser(session.user);
                 }
@@ -52,7 +62,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void readSession(1);
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-            if (session) {
+            if (hasCorporateEmail(session)) {
                 setSession(session);
                 setUser(session.user);
             } else {
@@ -92,7 +102,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const signInWithEmail = async (email: string) => {
         const { error } = await supabase.auth.signInWithOtp({
-            email,
+            email: corporateEmail(email),
             options: {
                 emailRedirectTo: getAuthRedirectUrl('signin'),
                 shouldCreateUser: false,
@@ -103,14 +113,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const signInWithPassword = async (email: string, password: string) => {
         const { error } = await supabase.auth.signInWithPassword({
-            email,
+            email: corporateEmail(email),
             password,
         });
         if (error) throw error;
-    };
-
-    const signUpEmail = async (_email: string, _password: string) => {
-        throw new Error('O cadastro requer convite e aprovação do administrador.');
     };
 
     const signOut = async () => {
@@ -122,7 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const resetPassword = async (email: string) => {
         const redirectUrl = getAuthRedirectUrl('recovery');
 
-        const result = await supabase.auth.resetPasswordForEmail(email, {
+        const result = await supabase.auth.resetPasswordForEmail(corporateEmail(email), {
             redirectTo: redirectUrl,
         });
 
@@ -132,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const updatePassword = async (password: string) => {
+        corporateEmail(user?.email);
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
     };
@@ -143,7 +150,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const redirectUrl = getAuthRedirectUrl('invite');
 
         const result = await supabase.auth.signInWithOtp({
-            email,
+            email: corporateEmail(email),
             options: {
                 emailRedirectTo: redirectUrl,
                 shouldCreateUser: false,
@@ -156,7 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     return (
-        <AuthContext.Provider value={{ user, session, loading, signInWithEmail, signInWithPassword, signUpEmail, signOut, resetPassword, updatePassword, inviteUser }}>
+        <AuthContext.Provider value={{ user, session, loading, signInWithEmail, signInWithPassword, signOut, resetPassword, updatePassword, inviteUser }}>
             {children}
         </AuthContext.Provider>
     );

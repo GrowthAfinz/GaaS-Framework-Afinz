@@ -3,10 +3,10 @@ import { useAuth } from '../context/AuthContext';
 import { Mail, Lock, CheckCircle, AlertCircle, Loader2, ArrowRight, ShieldCheck, KeyRound } from 'lucide-react';
 import { AfinzLogo } from '../modules/paid-media-afinz/components/AfinzLogo';
 
-type AuthMode = 'login' | 'signup' | 'reset';
+type AuthMode = 'login' | 'reset';
 
 export const LoginView: React.FC = () => {
-    const { signInWithPassword, signUpEmail, resetPassword, loading } = useAuth();
+    const { signInWithPassword, resetPassword, loading } = useAuth();
 
     const [mode, setMode] = useState<AuthMode>('login');
     const [email, setEmail] = useState('');
@@ -25,15 +25,9 @@ export const LoginView: React.FC = () => {
         try {
             if (mode === 'login') {
                 await signInWithPassword(email, password);
-            } else if (mode === 'signup') {
-                if (password.length < 6) {
-                    throw new Error('A senha deve ter no mínimo 6 caracteres.');
-                }
-                await signUpEmail(email, password);
-                setSuccessMsg('Cadastro realizado! Verifique seu e-mail para confirmar a conta (pode cair no Spam).');
             } else if (mode === 'reset') {
                 await resetPassword(email);
-                setSuccessMsg('As instruções de redefinição foram enviadas para seu e-mail.');
+                setSuccessMsg('Se seu e-mail corporativo estiver cadastrado, você receberá as instruções para definir ou redefinir a senha.');
             }
         } catch (err: any) {
             if (err.message.includes('Invalid login credentials')) {
@@ -69,13 +63,12 @@ export const LoginView: React.FC = () => {
 
                     {mode !== 'login' && (
                         <h2 className="text-2xl font-bold text-slate-800 mb-2 tracking-tight">
-                            {mode === 'signup' ? 'Novo Cadastro' : 'Redefinir Senha'}
+                            Definir ou redefinir senha
                         </h2>
                     )}
                     <p className="text-slate-500 mb-8 text-sm leading-relaxed">
-                        {mode === 'login' && 'Autentique-se para gerenciar o painel de planejamento, dashboards e ferramentas do sistema GaaS.'}
-                        {mode === 'signup' && 'Crie sua conta corporativa para acessar a nuvem.'}
-                        {mode === 'reset' && 'Enviaremos um link para você redefinir sua senha de acesso.'}
+                        {mode === 'login' && 'Acesso restrito a colaboradores Afinz previamente autorizados.'}
+                        {mode === 'reset' && 'Informe o e-mail @afinz.com.br já autorizado para receber o link de senha.'}
                     </p>
 
                     {successMsg ? (
@@ -119,7 +112,7 @@ export const LoginView: React.FC = () => {
                                                 onClick={() => setMode('reset')}
                                                 className="text-[11px] font-bold text-slate-400 hover:text-cyan-600 transition-colors tracking-wide"
                                             >
-                                                Esqueceu a senha?
+                                                Primeiro acesso ou esqueci a senha
                                             </button>
                                         )}
                                     </div>
@@ -151,7 +144,7 @@ export const LoginView: React.FC = () => {
                             >
                                 {isSubmitting ? <Loader2 className="animate-spin w-5 h-5" /> : (
                                     <>
-                                        {mode === 'login' ? 'Entrar' : mode === 'signup' ? 'Cadastrar e Acessar' : 'Enviar Link de Recuperação'}
+                                        {mode === 'login' ? 'Entrar' : 'Enviar link de senha'}
                                         <ArrowRight size={18} />
                                     </>
                                 )}
@@ -163,7 +156,7 @@ export const LoginView: React.FC = () => {
                         <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col gap-3">
                             {mode === 'login' ? (
                                 <p className="text-xs text-slate-500 tracking-wide text-center mx-auto cursor-default">
-                                    Não possui conta? Entre em contato com o administrador do sistema.
+                                    Ainda não tem acesso? Solicite sua autorização ao administrador do GaaS.
                                 </p>
                             ) : (
                                 <button
