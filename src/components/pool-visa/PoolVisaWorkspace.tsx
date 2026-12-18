@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import type { VitrineSnapshot } from './vitrine/model';
 import { PoolVisaVitrine } from './vitrine/PoolVisaVitrine';
 import { ReportDailyModeControl, ReportKpiStrip, ReportWorkspaceHeader, type ReportView } from '../relatorio/ReportWorkspace';
 import { ReportTimeSeriesChart } from '../relatorio/ReportTimeSeriesChart';
@@ -12,7 +13,7 @@ import {
   type LpFilters, type LpTotals, type PoolCellKey, type PoolGroupKey,
 } from './poolVisaLpModel';
 import { POOL_FIELD_BY_KEY, formatPoolMetric, type PoolMetricField } from './poolVisaFields';
-import { fetchPoolVisaDispatches, fetchPoolVisaLp, type PoolVisaLoad, type PoolVisaLpLoad } from './poolVisaService';
+import { fetchPoolVisaDispatches, fetchPoolVisaLp, fetchPoolVisaVitrine, type PoolVisaLoad, type PoolVisaLpLoad } from './poolVisaService';
 import { MetricCell, PartialBadge } from './PoolVisaExplorer';
 import { BrandRankingCard, CellMatrixCard, DualTimeline, LpQualityCard, PartnerRankingCard, WhatsAppPiecesCard } from './PoolVisaLpPanels';
 import { EfficiencyCard } from './PoolVisaEfficiency';
@@ -33,7 +34,7 @@ const metric = (key: string) => POOL_FIELD_BY_KEY.get(key) as PoolMetricField;
 const LAYERS = [
   { key: 'sfmc', title: 'Comunicação · SFMC', state: 'Integrado', tone: 'ok', text: 'Enviados, entregues, aberturas e cliques por disparo, via importação para rentabilizacao_activities. Sem célula, sem custo e sem template vinculado.' },
   { key: 'ga4', title: 'LP dinâmica · GA4', state: 'Integrado', tone: 'ok', text: 'Sessões e cliques em /black afinz, carregados do GA4 para pool_visa_lp_*. O GA4 não tem BU. Grupo e célula entraram no clique_oferta em 26/11 e dependem da troca dos links do Pool; antes disso aparecem como não definido. O WhatsApp chega quase todo como tráfego direto, e pelo desenho o e-mail leva direto às ofertas.' },
-  { key: 'vitrine', title: 'Vitrine e safra', state: 'Não integrado', tone: 'pending', text: 'Posição das marcas por rodada e população por célula vivem em DEs do SFMC, e a da vitrine já teve rodada alterada depois de usada. É preciso guardar extrações datadas antes de afirmar qual vitrine foi exibida.' },
+  { key: 'vitrine', title: 'Vitrine e safra', state: 'Fonte SFMC', tone: 'pending', text: 'O calendário lê posições e briefing de extrações datadas no Supabase. A população por célula fica nas extensões do SFMC.' },
   { key: 'negocio', title: 'Uso do cartão e compras', state: 'Sem fonte', tone: 'missing', text: 'Compra no estabelecimento ou na categoria da oferta depende da medição da IN e ainda não chegou ao GaaS. É a única fonte que mede ganho contra os controles. Clique não é compra.' },
 ] as const;
 
@@ -56,12 +57,15 @@ export const PoolVisaWorkspace: React.FC<{ poolSelector: React.ReactNode; period
   const [directMode, setDirectMode] = useState<DirectAttribution>('none');
   const [hypOpen, setHypOpen] = useState(false);
 
+  const [vitrine, setVitrine] = useState<VitrineSnapshot[]>([]);
+  const [vitrineError, setVitrineError] = useState('');
   const refresh = () => {
+    setVitrineError('');
     setBusy(true);
     setError('');
     setLpError('');
-    Promise.allSettled([fetchPoolVisaDispatches(), fetchPoolVisaLp()])
-      .then(([sf, lpResult]) => {
+    Promise.allSettled([fetchPoolVisaDispatches(), fetchPoolVisaLp(), fetchPoolVisaVitrine()])
+      .then(([sf, lpResult, vitrineResult]) => {
         let min: string | null = null;
         let max: string | null = null;
         if (sf.status === 'fulfilled') {
@@ -73,6 +77,8 @@ export const PoolVisaWorkspace: React.FC<{ poolSelector: React.ReactNode; period
           setLp(lpResult.value);
           for (const d of [...lpResult.value.traffic.map((r) => r.date), ...lpResult.value.events.map((r) => r.date)]) { min = minDate(min, d); max = maxDate(max, d); }
         } else setLpError(lpResult.reason instanceof Error ? lpResult.reason.message : String(lpResult.reason));
+        if (vitrineResult.status === 'fulfilled') setVitrine(vitrineResult.value);
+        else setVitrineError(vitrineResult.reason instanceof Error ? vitrineResult.reason.message : String(vitrineResult.reason));
         setFilters((f) => ({ ...f, start: f.start ?? min, end: f.end ?? max }));
       })
       .finally(() => setBusy(false));
@@ -205,7 +211,13 @@ export const PoolVisaWorkspace: React.FC<{ poolSelector: React.ReactNode; period
         }
       />
 
-      {view === 'vitrine' ? <PoolVisaVitrine events={events} lpReady={lpReady} dispatches={all} /> : <>
+      {view === 'vitrine' ? <div className="space-y-3">
+        {vitrineError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{vitrineError}</p>}
+        {vitrine.length > 0
+          ? <PoolVisaVitrine snapshots={vitrine} events={events} lpReady={lpReady} dispatches={all} />
+          : !vitrineError && <p className="p-3 text-sm text-slate-600">{busy ? 'Carregando vitrines…' : 'Aguardando a primeira carga do briefing e das posições do SFMC.'}</p>}
+        <button type="button" onClick={refresh} disabled={busy} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-cyan-800 disabled:opacity-50">Recarregar dados da vitrine</button>
+      </div> : <>
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}{load ? ' Mostrando a última leitura carregada.' : ''}</div>}
       {lpError && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Dados da LP (GA4) indisponíveis: {lpError}. A comunicação SFMC segue normal.</div>}
       {busy && !load && <p role="status" className="text-sm text-slate-500">Carregando os disparos do Pool…</p>}
@@ -275,7 +287,7 @@ export const PoolVisaWorkspace: React.FC<{ poolSelector: React.ReactNode; period
             </table></div>
             <p className="px-5 py-3 text-[11px] text-slate-500">{hypActive && lpCostsAvailable ? 'Acessos e cliques incluem o Direto atribuído pela hipótese.' : 'Sem hipótese, SMS e WhatsApp contam só o tráfego com UTM. O WhatsApp chega quase todo como Direto, então o custo dele por acesso fica inflado.'} SMS e WhatsApp não informam clique na comunicação.</p>
           </section>}
-          {rows.length > 0 && <EfficiencyCard rows={rows} events={events} lpFilters={lpFilters} lpBlocked={lpBlocked} lpReady={lpReady} />}
+          {rows.length > 0 && <EfficiencyCard snapshots={vitrine} rows={rows} events={events} lpFilters={lpFilters} lpBlocked={lpBlocked} lpReady={lpReady} />}
           {lpReady && (
             <div className="grid gap-6 lg:grid-cols-2">
               <BrandRankingCard events={events} lpFilters={lpFilters} lpBlocked={lpBlocked} />
