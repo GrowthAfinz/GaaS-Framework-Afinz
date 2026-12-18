@@ -36,6 +36,7 @@ interface BlockItemProps {
   onDragOver?: (e: React.DragEvent, index: number) => void;
   onDrop?: (e: React.DragEvent, index: number) => void;
   renderDatabase?: (databaseId: string) => React.ReactNode;
+  renderCustomBlock?: (block: Block) => React.ReactNode;
 }
 
 const COLORS: { id: NotionColor; label: string; class: string }[] = [
@@ -65,6 +66,7 @@ export const BlockItem: React.FC<BlockItemProps> = ({
   onDragOver,
   onDrop,
   renderDatabase,
+  renderCustomBlock,
 }) => {
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
@@ -325,14 +327,17 @@ export const BlockItem: React.FC<BlockItemProps> = ({
         return <BookmarkBlock block={block} onChange={onUpdate} />;
       case 'toggle':
         return <ToggleBlock block={block} onChange={onUpdate} />;
+      case 'ai_fronts':
+      case 'ai_front_tasks':
+        return renderCustomBlock?.(block) ?? null;
       case 'database_view':
-        return block.databaseId && renderDatabase ? (
+        return renderCustomBlock?.(block) ?? (block.databaseId && renderDatabase ? (
           renderDatabase(block.databaseId)
         ) : (
           <div className="p-4 rounded border border-[var(--notion-border)] flex items-center gap-2 text-sm text-[var(--notion-text-muted)]">
-            <Database size={16} /> Database View
+            <Database size={16} /> Visualização de base
           </div>
-        );
+        ));
       case 'paragraph':
       default:
         return (

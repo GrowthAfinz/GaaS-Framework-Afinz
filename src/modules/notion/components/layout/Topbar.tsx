@@ -57,7 +57,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   const currentFont = page.fontFamily || 'sans';
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-10 flex-wrap items-center justify-end gap-1 border-b border-[var(--notion-border)] bg-[var(--notion-sidebar-bg)] px-3 py-1 text-xs text-[var(--notion-text-muted)] select-none">
+    <header className="nt-page-toolbar flex flex-wrap items-center justify-end gap-1 text-xs text-[var(--notion-text-muted)] select-none">
           {/* Notion AI Button */}
           {onOpenAi && (
             <button

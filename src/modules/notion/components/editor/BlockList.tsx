@@ -15,6 +15,7 @@ interface BlockListProps {
   onAddBlock: (pageId: string, type?: BlockType, afterBlockId?: string) => void;
   onMoveBlock: (pageId: string, fromIndex: number, toIndex: number) => void;
   renderDatabase?: (databaseId: string) => React.ReactNode;
+  renderCustomBlock?: (block: Block) => React.ReactNode;
 }
 
 export const BlockList: React.FC<BlockListProps> = ({
@@ -28,6 +29,7 @@ export const BlockList: React.FC<BlockListProps> = ({
   onAddBlock,
   onMoveBlock,
   renderDatabase,
+  renderCustomBlock,
   compactEnd = false,
 }) => {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -73,6 +75,7 @@ export const BlockList: React.FC<BlockListProps> = ({
               onDragOver={handleDragOver}
               onDrop={handleDrop}
               renderDatabase={renderDatabase}
+              renderCustomBlock={renderCustomBlock}
             />
           );
         })}

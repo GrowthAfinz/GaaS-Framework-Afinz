@@ -2,8 +2,9 @@
 import { supabase } from '../../../services/supabaseClient';
 import { loadWorkspace, saveWork } from '../../../components/growth-learning/development/workService';
 import { subtaskProgress, type Initiative, type WorkItem } from '../../../components/growth-learning/development/workModel';
-import type { Block, DatabaseRow, NotionColor, NotionDatabase, NotionPage, NotionUser, NotionWorkspace } from '../types/notion';
+import type { AiFrontDefinition, Block, DatabaseRow, NotionColor, NotionDatabase, NotionPage, NotionUser, NotionWorkspace } from '../types/notion';
 import { withPartnerOptions } from './creditBases';
+import { aiFrontPage } from './aiFronts';
 import { TASKS_DB, TASKS_PAGE, type TaskPageDef, taskPageDefs, taskScopePage, type BusinessFront, type BoardCampaignRef, type DailyProjectRef, type PartnerRef, notionColor, extraProps, storedExtra, rowPatch, systemProperties, taskBlocks, taskIdOfRow, taskPage, taskRowId, taskToRow, tasksDatabase } from './tasksAdapter';
 
 export interface NotionContext {
@@ -59,7 +60,7 @@ export async function loadNotion(me: string | null): Promise<Loaded> {
   const fronts = (frentesRes.data || []) as BusinessFront[];
   const projects = (projectsRes.data || []) as DailyProjectRef[];
   const campaigns = (cardsRes.error ? [] : cardsRes.data || []) as BoardCampaignRef[];
-  const wsMeta = (meta.data || []).find(m => m.key === 'workspace')?.data as { rootPageIds?: string[] } | undefined;
+  const wsMeta = (meta.data || []).find(m => m.key === 'workspace')?.data as { rootPageIds?: string[]; aiFronts?: AiFrontDefinition[] } | undefined;
   const seeded = !wsMeta;
 
   const pageMap: Record<string, NotionPage> = {};
@@ -68,6 +69,7 @@ export async function loadNotion(me: string | null): Promise<Loaded> {
   for (const r of pages.data || []) pageMap[r.id] = r.data as NotionPage;
   if (['Testes e Tarefas', 'Tarefas e atividades'].includes(pageMap[TASKS_PAGE]?.title || '')) pageMap[TASKS_PAGE] = { ...pageMap[TASKS_PAGE], title: 'Tarefas e acompanhamento' };
   for (const r of blocks.data || []) blockMap[r.id] = r.data as Block;
+  aiFrontPage(pageMap, blockMap);
 
   // Base Tarefas: linhas vindas das tarefas; páginas e blocos guardados por cima dos gerados.
   const storedTasksDb = (dbs.data || []).find(d => d.id === TASKS_DB)?.data as Partial<NotionDatabase> | undefined;
@@ -101,6 +103,7 @@ export async function loadNotion(me: string | null): Promise<Loaded> {
   const workspace: NotionWorkspace = {
     id: 'gaas', name: 'GaaS · Tarefas e acompanhamento', icon: '✅', users, activeUserId: me && users.some(u => u.id === me) ? me : users[0]?.id || 'gaas-user',
     pages: pageMap, blocks: blockMap, databases, rootPageIds,
+    aiFronts: Array.isArray(wsMeta?.aiFronts) && wsMeta.aiFronts.length ? wsMeta.aiFronts : undefined,
     trashPageIds: Object.values(pageMap).filter(p => p.isArchived).map(p => p.id),
     favoritePageIds: readLocal<string[]>(favKey(me), [TASKS_PAGE]).filter(id => pageMap[id]),
     activePageId: pageMap[active] ? active : TASKS_PAGE,
@@ -118,7 +121,7 @@ export function snapshot(ws: NotionWorkspace): Snapshot {
     pages: new Map(Object.values(ws.pages).map(p => [p.id, JSON.stringify(p)])),
     blocks: new Map(Object.values(ws.blocks).map(b => [b.id, JSON.stringify(b)])),
     dbs: new Map(Object.values(ws.databases).map(d => [d.id, JSON.stringify(dbSchema(d))])),
-    rows, rowObjs, meta: JSON.stringify({ rootPageIds: ws.rootPageIds }),
+    rows, rowObjs, meta: JSON.stringify({ rootPageIds: ws.rootPageIds, aiFronts: ws.aiFronts }),
   };
 }
 export interface TaskChange { taskId: string; patch: Partial<WorkItem>; rowKey: string }
@@ -156,8 +159,8 @@ export function diff(prev: Snapshot, ws: NotionWorkspace, props = ws.databases[T
     const [dbId, rowId] = key.split('|');
     if (dbId !== TASKS_DB && !ws.databases[dbId]?.rows.some(r => r.id === rowId)) del.rows.push(rowId);
   }
-  const meta = JSON.stringify({ rootPageIds: ws.rootPageIds });
-  if (meta !== prev.meta) up.meta.push({ key: 'workspace', data: { rootPageIds: ws.rootPageIds } });
+  const meta = JSON.stringify({ rootPageIds: ws.rootPageIds, aiFronts: ws.aiFronts });
+  if (meta !== prev.meta) up.meta.push({ key: 'workspace', data: { rootPageIds: ws.rootPageIds, aiFronts: ws.aiFronts } });
   const empty = Object.values(up).every(a => !a.length) && Object.values(del).every(a => !a.length) && !tasks.length;
   return { upserts: up, deletes: del, tasks, empty };
 }
