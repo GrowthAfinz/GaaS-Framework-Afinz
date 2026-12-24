@@ -1,4 +1,4 @@
-import { supabase } from "../../../services/supabaseClient";
+import { supabase, supabaseUrl } from "../../../services/supabaseClient";
 
 export const AGENTS = {
   adm: {
@@ -128,17 +128,25 @@ export function missionBrief(
   taskTitle: string,
   executor: Executor = m.executor,
 ) {
+  const project = new URL(supabaseUrl).hostname.split(".")[0];
   return [
-    "Retome a missão GaaS abaixo usando o protocolo scripts/ai-operations/mission.mjs e as skills do repositório.",
-    "Antes de executar, use read para recuperar a revisão atual, tarefa e histórico. Preserve escopo e decisões; não registre aprovação humana.",
+    "Vamos trabalhar juntos na missão da Operação IA do GaaS.",
     "Missão: " + m.id + " | revisão " + m.revision,
+    "Título: " + m.title,
     "Tarefa: " + taskTitle + " (" + m.task_id + ")",
     "Objetivo: " + m.objective,
     "Agente: " + AGENTS[m.agent].name,
-    "Executor: " + EXECUTORS[executor],
+    "Executor selecionado: " + EXECUTORS[executor],
     "Etapa: " + STAGES[m.stage].label,
     "Skill de referência: " + STAGES[m.stage].skill,
-    "Use as cinco skills metodológicas conforme a necessidade (grilling, planning, root-cause, verification, skill-quality). Registre versão, sessão, fontes, evidências e próximo passo via checkpoint. Aguarde decisão do operador quando necessário.",
+    "",
+    "Leia AGENTS.md e scripts/ai-operations/README.md no checkout do GaaS. Recupere a tarefa, a revisão vigente e o histórico antes de atuar:",
+    "node scripts/ai-operations/mission.mjs read --project " + project + " --mission " + m.id,
+    "Use somente credenciais já disponíveis no ambiente autorizado; se faltar integração, informe a limitação sem pedir segredos no chat.",
+    "Consulte o Vault Obsidian e as skills especialistas pertinentes ao objetivo (por exemplo, gaas-pool-visa-operacao para Pool Visa).",
+    "Conduza a conversa de forma interativa. Use gaas-grilling quando houver decisões relevantes, uma pergunta por vez, apresentando evidências, lacunas e recomendações. Use gaas-planning, gaas-root-cause, gaas-verification e gaas-skill-quality conforme a necessidade.",
+    "Registre os avanços via checkpoint com executor efetivo, identidade da sessão, skill e versão, fontes, evidências e próximo passo, sempre usando a revisão vigente. As decisões do Operator Owner são registradas no GaaS.",
+    "Respeite o escopo e aguarde autorização para alterações operacionais ou disparos. Comece resumindo o contexto recuperado e proponha o próximo passo.",
   ].join("\n");
 }
 export async function listMissions(): Promise<Mission[]> {

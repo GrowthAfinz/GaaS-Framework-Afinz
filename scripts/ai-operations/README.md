@@ -4,6 +4,8 @@ A seção Operação IA do módulo Tarefas e acompanhamento usa a tarefa existen
 
 ## Executor Codex ou Claude Code
 
+Na missão, selecione **Trabalhar com IA**, escolha o executor e copie o briefing. Cole em um chat interativo no aplicativo selecionado. O briefing contém a revisão após a retomada e o ref Supabase do ambiente publicado. O histórico vincula a sessão pelo primeiro checkpoint com o ID real da sessão (ou identificador de execução rotulado).
+
 Ao receber um briefing de missão, sigam as instruções compartilhadas em AGENTS.md e a skill de etapa. As cinco competências são selecionadas conforme necessidade real, não são etapas obrigatórias em todo trabalho. O Operator Owner decide pelo GaaS; o executor não autentica ou representa a aprovação humana.
 
 Utilize o comando `read` antes da retomada. Informe o ref do projeto ativo, verificado para a operação, com SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY disponíveis somente no ambiente de execução autorizado. Use caminho absoluto para mission.mjs se ainda estiver no workspace pai.

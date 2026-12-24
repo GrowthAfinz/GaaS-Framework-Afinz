@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-vi.mock("../../../services/supabaseClient", () => ({ supabase: {} }));
+vi.mock("../../../services/supabaseClient", () => ({ supabase: {}, supabaseUrl: "https://jkndlhodwjrtwzodushp.supabase.co" }));
 import { AiOperations } from "./AiOperations";
 import {
   isOperationSection,
@@ -38,7 +38,12 @@ describe("Operação IA", () => {
     expect(text).toContain("mission-test | revisão 2");
     expect(text).toContain("Claude Code");
     expect(text).toContain("gaas-grilling");
-    expect(text).toContain("read");
+    expect(text).toContain("read --project jkndlhodwjrtwzodushp --mission mission-test");
+    expect(text).toContain("gaas-pool-visa-operacao");
+    expect(text).toContain("uma pergunta por vez");
+    expect(missionBrief(m, "Task", "codex")).toBe(
+      text.replace("Executor selecionado: Claude Code", "Executor selecionado: Codex"),
+    );
   });
   it("keeps checkpoint evidence when the source is unavailable and deduplicates visible legacy pages", () => {
     const event = {

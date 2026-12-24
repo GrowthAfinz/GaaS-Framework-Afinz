@@ -687,7 +687,7 @@ export function AiOperations(props: Props) {
             onClick={() => openDialog("handoff", m)}
           >
             <Clipboard size={14} />
-            Preparar sessão
+            Trabalhar com IA
           </button>
         </div>
         <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
@@ -1108,7 +1108,7 @@ export function AiOperations(props: Props) {
                 : dialog === "decide"
                   ? "Registrar decisão"
                   : dialog === "handoff"
-                    ? "Preparar sessão de IA"
+                    ? "Trabalhar com IA"
                     : "Redirecionar missão"
             }
             onClose={close}
@@ -1313,8 +1313,9 @@ export function AiOperations(props: Props) {
                         </select>
                       </Label>
                       <p className="text-xs">
-                        A preparação registra a retomada. O executor ainda
-                        precisa iniciar a sessão e registrar seu checkpoint.
+                        Escolha o executor, copie o briefing e cole em um novo chat
+                        do Claude Code ou Codex. A sessão será vinculada pelo
+                        primeiro checkpoint.
                       </p>
                       <textarea
                         className={input + " font-mono text-xs"}
@@ -1330,6 +1331,11 @@ export function AiOperations(props: Props) {
                           )
                         }
                       />
+                      {brief && receipt && (
+                        <p role="status" className="text-xs text-emerald-700">
+                          {receipt}
+                        </p>
+                      )}
                       {brief ? (
                         <button
                           className={primary}
@@ -1360,13 +1366,18 @@ export function AiOperations(props: Props) {
                                 { executor },
                               );
                               update(m);
-                              setBrief(
-                                missionBrief(
-                                  m,
-                                  getTask(m)?.title || m.task_id,
-                                  executor,
-                                ),
+                              const prompt = missionBrief(
+                                m,
+                                getTask(m)?.title || m.task_id,
+                                executor,
                               );
+                              setBrief(prompt);
+                              try {
+                                await navigator.clipboard.writeText(prompt);
+                                setReceipt("Briefing copiado. Cole no chat do executor selecionado.");
+                              } catch {
+                                setReceipt("Briefing preparado. Use Copiar briefing ou selecione o texto.");
+                              }
                             } catch (e) {
                               setError(operationError(e));
                             } finally {
@@ -1374,7 +1385,7 @@ export function AiOperations(props: Props) {
                             }
                           }}
                         >
-                          Registrar handoff e preparar briefing
+                          Copiar briefing e registrar retomada
                         </button>
                       )}
                     </>
