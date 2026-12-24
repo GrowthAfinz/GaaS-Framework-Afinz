@@ -10,7 +10,7 @@ export type AiSection = 'todas' | 'analises' | 'investigacoes' | 'insights_crm' 
 export type AiStatus = 'revisar' | 'valida' | 'vencida';
 
 export const AI_SECTIONS: { id: AiSection; icon: string; title: string; kinds: AiKind[] }[] = [
-  { id: 'todas', icon: '🤖', title: 'Páginas IA', kinds: ['insight_crm', 'insight_midia', 'investigacao', 'proposta'] },
+  { id: 'todas', icon: '🤖', title: 'Entregas IA', kinds: ['insight_crm', 'insight_midia', 'investigacao', 'proposta'] },
   { id: 'analises', icon: '📊', title: 'Análises', kinds: [] },
   { id: 'investigacoes', icon: '🔎', title: 'Investigações', kinds: ['investigacao'] },
   { id: 'insights_crm', icon: '💡', title: 'Insights CRM', kinds: ['insight_crm'] },

@@ -26,6 +26,7 @@ interface Props {
   /** Avisa a tela de origem do que mudou (Tarefa e Sub Tarefas), para ela atualizar sem recarregar tudo. */
   onChanged?: (tasks: WorkItem[]) => void;
   onOpenDay?: (day: string, projectId: string) => void;
+  onOpenAi?: (taskId: string) => void;
 }
 
 const STATUS_COLOR: Record<string, string> = { backlog: '#64748b', planejando: '#7c3aed', pronta: '#0284c7', em_execucao: '#ca8a04', bloqueada: '#dc2626', concluida: '#16a34a', cancelada: '#a8a29e' };
@@ -46,7 +47,7 @@ function historyText(h: TaskEventLite): string {
   return changed.length ? `mudou ${changed.map(k => FIELD_NAMES[k] || k).join(', ')}` : 'sem mudança visível';
 }
 
-export function TaskModal({ taskId, onClose, onChanged, onOpenDay }: Props) {
+export function TaskModal({ taskId, onClose, onChanged, onOpenDay, onOpenAi }: Props) {
   const [currentId, setCurrentId] = useState(taskId);
   const [b, setB] = useState<TaskBundle | null>(null);
   const [error, setError] = useState('');
@@ -353,6 +354,7 @@ export function TaskModal({ taskId, onClose, onChanged, onOpenDay }: Props) {
             ? <button className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-slate-100" onClick={() => setCurrentId(b.parent!.id)}><ChevronRight size={12} className="rotate-180" />Sub Tarefa de <b className="text-slate-700">{b.parent.title}</b></button>
             : <span className="min-w-0 truncate">{[front, initiative?.title].filter(Boolean).join(' › ') || 'Sem frente'}{projectNames.length > 0 && <> › <b className="text-slate-700">{projectNames.join(', ')}</b></>}</span>}
           <span className="ml-auto tabular-nums text-slate-400">{t.task_key}</span>
+          {onOpenAi && !isSub && <button className="rounded border border-cyan-200 px-2 py-1 text-xs font-semibold text-cyan-800 hover:bg-cyan-50" onClick={()=>onOpenAi(t.id)}>Operação IA</button>}
           <div className="relative">
             <button aria-label="Ações da Tarefa" aria-expanded={menu} className="rounded p-1.5 hover:bg-slate-100" onClick={() => setMenu(m => !m)}><MoreHorizontal size={16} /></button>
             {menu && <div role="menu" className="absolute right-0 top-8 z-10 w-56 rounded-xl border border-slate-200 bg-white p-1 text-sm shadow-xl">

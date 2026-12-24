@@ -19,6 +19,7 @@ interface Props {
   me: string | null;
   onOpenPage: (id: string) => void;
   onOpenTemplates: () => void;
+  onOpenOperations?: () => void;
   /** Cor de cada frente (chave da Visão Daily), para os chips de projeto. */
   frontColors?: Map<string, string>;
 }
@@ -28,7 +29,7 @@ const sp = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Ame
 const ago = (n: number) => sp(new Date(Date.now() - n * 86400000));
 const closed = (s: string) => s === 'concluida' || s === 'cancelada';
 
-export function TasksHome({ tasks, projects, pages, creditBasesPage, me, onOpenPage, onOpenTemplates, frontColors }: Props) {
+export function TasksHome({ tasks, projects, pages, creditBasesPage, me, onOpenPage, onOpenTemplates, onOpenOperations, frontColors }: Props) {
   const key = `gaas.notion.home.hidden.${me || 'anon'}`;
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(key) === '1'; } catch { return false; } });
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -108,6 +109,7 @@ export function TasksHome({ tasks, projects, pages, creditBasesPage, me, onOpenP
         {stat(stats.blocked, 'bloqueadas', `${stats.subsOpen} Sub Tarefas abertas`)}
         {stat(stats.doneWeek, 'concluídas na semana', 'desde ' + `${weekAgo.slice(8, 10)}/${weekAgo.slice(5, 7)}`)}
       </div>
+      {onOpenOperations && <button type="button" onClick={onOpenOperations} className="mt-3 flex w-full items-center justify-between rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-left text-sm text-cyan-900"><span><b>Operação IA</b><span className="ml-2 text-xs">Decisões, missões e entregas dos agentes</span></span><ChevronRight size={16}/></button>}
       <h3 className="mb-2 mt-6 text-[15px] font-bold text-[var(--notion-text)]">Explorar por página</h3>
       <div className="grid gap-3 md:grid-cols-2">{pages.map(tile)}</div>
       <h3 className="mb-2 mt-6 text-[15px] font-bold text-[var(--notion-text)]">Atalhos</h3>

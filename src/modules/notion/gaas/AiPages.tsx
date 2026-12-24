@@ -3,6 +3,7 @@
  * Tabela e Galeria, filtros por agente, tipo e status, e a página aberta no formato do dossiê.
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { MissionDeliveries } from './MissionDeliveries';
 import { AlertTriangle, ChevronRight, LayoutGrid, ListPlus, Search, Table2 } from 'lucide-react';
 import { CHIP_COLORS } from '../components/database/viewEngine';
 import type { NotionColor } from '../types/notion';
@@ -33,6 +34,8 @@ export interface AiPagesProps {
   /** Cria (ou acha) o card da página e abre a janela dele. */
   onTurnIntoCard: (page: AiPage) => Promise<void>;
   onOpenTask: (taskId: string) => void;
+  onRequestMission?: (taskId?: string) => void;
+  onOpenMission?: (id:string)=>void;
   now?: Date;
 }
 
@@ -86,7 +89,7 @@ export function AiPages(props: AiPagesProps) {
         <h1 className="mt-2 text-3xl font-bold tracking-tight">{meta.title}</h1>
         {section === 'todas'
           ? <p className="mt-1 text-sm text-[var(--notion-text-muted)]">Respostas dos agentes em formato de página: quem fez, com que fonte e até quando vale.</p>
-          : <button type="button" onClick={() => props.onSection('todas')} className="mt-1 text-sm text-cyan-700 hover:underline">Ver todas as Páginas IA</button>}
+          : <button type="button" onClick={() => props.onSection('todas')} className="mt-1 text-sm text-cyan-700 hover:underline">Ver todas as Entregas IA</button>}
 
         {failed.length > 0 && (
           <div role="alert" className="mt-4 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -95,6 +98,7 @@ export function AiPages(props: AiPagesProps) {
           </div>
         )}
 
+        {section === 'todas' && props.onOpenMission && <div className="mt-5"><MissionDeliveries legacyKeys={(pages||[]).map(p=>p.key)} onOpenMission={props.onOpenMission}/></div>}
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-md bg-[var(--notion-hover)] p-0.5" role="group" aria-label="Visão">
             {([['tabela', 'Tabela', Table2], ['galeria', 'Galeria', LayoutGrid]] as const).map(([id, name, Icon]) => (
@@ -112,7 +116,7 @@ export function AiPages(props: AiPagesProps) {
             <Search size={13} aria-hidden="true" className="text-[var(--notion-text-muted)]" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar pelo título" aria-label="Buscar pelo título" className="w-44 bg-transparent outline-none" />
           </label>
-          <Soon>+ Pedir página a um agente</Soon>
+          {props.onRequestMission&&<button type="button" onClick={()=>props.onRequestMission?.()} className="rounded-md border border-cyan-300 px-2.5 py-1 text-xs font-semibold text-cyan-800 hover:bg-cyan-50">Abrir Operação IA</button>}
         </div>
 
         {agents.length > 0 && (
@@ -232,7 +236,7 @@ function Block({ title, text, mono }: { title: string; text: string; mono?: bool
   );
 }
 
-function AiPageView({ page: p, card, fronts, canEdit, onOpen, onTurnIntoCard, onOpenTask, onSection, now }: AiPagesProps & { page: AiPage; card?: AiCardLink; now: Date }) {
+function AiPageView({ page: p, card, fronts, canEdit, onOpen, onTurnIntoCard, onOpenTask, onSection, onRequestMission, now }: AiPagesProps & { page: AiPage; card?: AiCardLink; now: Date }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const st = statusOf(p, now);
@@ -247,11 +251,11 @@ function AiPageView({ page: p, card, fronts, canEdit, onOpen, onTurnIntoCard, on
       <article className="mx-auto max-w-[860px] px-6 pb-16 pt-6 sm:px-10">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--notion-text-muted)]">
           <nav aria-label="Caminho" className="flex min-w-0 items-center gap-1">
-            <button type="button" onClick={() => { onSection('todas'); onOpen(null); }} className="rounded px-1 hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]">🤖 Páginas IA</button>
+            <button type="button" onClick={() => { onSection('todas'); onOpen(null); }} className="rounded px-1 hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]">🤖 Entregas IA</button>
             {sectionOf && <><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => { onSection(sectionOf.id); onOpen(null); }} className="rounded px-1 hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]">{sectionOf.icon} {sectionOf.title}</button></>}
           </nav>
           <span className="flex-1" />
-          <Soon>Pedir nova versão</Soon>
+          {onRequestMission&&card?<button type="button" onClick={()=>onRequestMission?.(card.id)} className="rounded-md border border-cyan-300 px-2.5 py-1 text-xs font-semibold text-cyan-800">Missões do card</button>:<Soon>Pedir nova versão</Soon>}
           <Soon>Mandar para a Wiki</Soon>
           {card ? (
             <button type="button" onClick={() => onOpenTask(card.id)} className="inline-flex items-center gap-1 rounded-md border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-800 hover:bg-cyan-100">
