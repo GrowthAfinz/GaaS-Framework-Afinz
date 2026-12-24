@@ -17,6 +17,8 @@ import { TaskCardFooter, type DailyPulse } from './gaas/TaskCardFooter';
 import { TasksHome } from './gaas/TasksHome';
 import { WorkStrip } from './gaas/WorkStrip';
 import { AiPages } from './gaas/AiPages';
+import { AiOperations } from './gaas/AiOperations';
+import { isOperationSection, type OperationSection } from './gaas/aiOperationsService';
 import { AI_SECTIONS, cardDraft, loadAiCards, loadAiPages, sectionCount, type AiCardLink, type AiPage, type AiSection } from './gaas/aiPagesData';
 import { NotionEditContext, type NotionEditApi } from './components/database/editContext';
 import { CREDIT_BASES_TITLE, configureCreditBases, creditStageTeam, isCreditBases } from './gaas/creditBases';
@@ -575,7 +577,10 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   }, [activePage?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Páginas IA: saídas dos agentes, lidas das tabelas que já existem ---------- */
-  const [aiSection, setAiSection] = useState<AiSection | null>(null);
+  const [aiSection, setAiSection] = useState<AiSection | OperationSection | null>(null);
+  const [operationTaskId, setOperationTaskId] = useState<string|null>(null);
+  const [operationAdmin, setOperationAdmin] = useState(false);
+  useEffect(() => { void supabase.rpc('gaas_vault_is_admin').then(({data})=>setOperationAdmin(data===true)); }, []);
   const [aiOpen, setAiOpen] = useState<string | null>(null);
   const [aiData, setAiData] = useState<{ pages: AiPage[] | null; failed: string[] }>({ pages: null, failed: [] });
   const [aiCards, setAiCards] = useState<AiCardLink[]>([]);
@@ -595,10 +600,10 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   useEffect(() => { if (aiPageSeen.current === activePage?.id) return; aiPageSeen.current = activePage?.id; setAiSection(null); setAiOpen(null); }, [activePage?.id]);
   const selectPage = useCallback((pageId: string) => { setAiSection(null); setAiOpen(null); setActivePage(pageId); }, [setActivePage]);
   const aiSidebar = useMemo(() => ({
-    title: 'Páginas IA',
-    items: AI_SECTIONS.map(s => ({ id: s.id, icon: s.icon, title: s.title, indent: s.id !== 'todas', count: aiData.pages ? sectionCount(aiData.pages, s.id) : undefined })),
+    title: 'Operação IA',
+    items: [{id:'operacao',icon:'◉',title:'Visão geral',indent:true},{id:'missoes',icon:'◫',title:'Missões',indent:true},{id:'agentes',icon:'♙',title:'Agentes',indent:true},...AI_SECTIONS.map(s => ({ id: s.id, icon: s.icon, title: s.id==='todas'?'Entregas IA':s.title, indent: true, count: aiData.pages ? sectionCount(aiData.pages, s.id) : undefined }))],
     activeId: aiSection,
-    onSelect: (id: string) => { setAiSection(id as AiSection); setAiOpen(null); },
+    onSelect: (id: string) => { setOperationTaskId(null); setAiSection(id as AiSection | OperationSection); setAiOpen(null); },
   }), [aiData.pages, aiSection]);
   const openTaskWindow = useCallback((taskId: string) => { setPeekPageId(taskRowId(taskId)); setPeekDatabaseId(TASKS_DB); }, []);
   /** "Virar card": cria a Tarefa com a ação e o critério de sucesso (ou abre a que já existe) e mostra a janela dela. */
@@ -981,9 +986,9 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       {/* Main Page Workspace */}
       {aiSection ? (
         <main className="flex-1 min-w-0 h-full">
-          <AiPages section={aiSection} pages={aiData.pages} failed={aiData.failed} cards={aiCards} fronts={ctx.fronts}
+          <>{isOperationSection(aiSection) ? <AiOperations section={aiSection} focusTaskId={operationTaskId} onClearTask={()=>setOperationTaskId(null)} tasks={Array.from(ctx.tasks.values())} pages={aiData.pages} canEdit={ctx.canEditTasks} viewerId={ctx.me} isAdmin={operationAdmin} onSection={setAiSection} onOpenTask={openTaskWindow} onDeliveries={()=>{setAiSection('todas');setAiOpen(null)}} onOpenDelivery={key=>{setAiSection('todas');setAiOpen(key)}}/> : <AiPages section={aiSection} pages={aiData.pages} failed={aiData.failed} cards={aiCards} fronts={ctx.fronts}
             canEdit={ctx.canEditTasks} openKey={aiOpen} onOpen={setAiOpen} onSection={setAiSection} onRetry={loadAi}
-            onTurnIntoCard={turnIntoCard} onOpenTask={openTaskWindow} />
+            onTurnIntoCard={turnIntoCard} onOpenTask={openTaskWindow} onRequestMission={id=>{setOperationTaskId(id||null);setAiOpen(null);setAiSection('missoes');}} />}</>
         </main>
       ) : (
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto">
@@ -1035,7 +1040,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
             />
           )}
           {activePage.id === 'page_inicio' && (
-            <TasksHome tasks={[...ctx.tasks.values()]} projects={ctx.projects} me={ctx.me} frontColors={new Map(ctx.fronts.map(f => [f.key, f.color]))}
+            <TasksHome onOpenOperations={()=>{setOperationTaskId(null);setAiSection('operacao');setAiOpen(null);}} tasks={[...ctx.tasks.values()]} projects={ctx.projects} me={ctx.me} frontColors={new Map(ctx.fronts.map(f => [f.key, f.color]))}
               pages={Object.values(workspace.pages).filter(pg => pg.databaseId === TASKS_DB && (pg.taskFronts || []).length && !pg.isArchived)
                 .sort((x, y) => Number((x.taskFronts || []).includes(GAAS_FRONT)) - Number((y.taskFronts || []).includes(GAAS_FRONT)))}
               creditBasesPage={Object.values(workspace.pages).find(pg => pg.title === CREDIT_BASES_TITLE && !pg.isArchived)}
@@ -1081,6 +1086,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
           taskId={taskModalId}
           onClose={() => { setPeekPageId(null); setPeekDatabaseId(null); }}
           onChanged={applyTaskChanges}
+          onOpenAi={id=>{setPeekPageId(null);setPeekDatabaseId(null);setOperationTaskId(id);setAiSection('missoes');setAiOpen(null);}}
         />
       )}
       <RowPeekModal

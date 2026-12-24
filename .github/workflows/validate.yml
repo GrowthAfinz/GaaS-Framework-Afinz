@@ -86,6 +86,8 @@ jobs:
         run: npm run test:growth-triggers
       - name: Agent investigation queue and evidence contracts
         run: npm run test:growth-investigations
+      - name: Operação IA mission lifecycle and permissions
+        run: node --test scripts/test-ai-operations-sql.mjs
       - name: Loop notifications, source analysis and note proposal contracts
         run: node --test scripts/test-growth-loop-attention.mjs
       - name: Approved pilot configuration is reproducible

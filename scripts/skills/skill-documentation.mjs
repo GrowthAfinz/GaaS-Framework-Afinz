@@ -12,6 +12,7 @@ const contract = {
   'Planejamento de disparo': ['Histórico comparável por canal, BU, parceiro e segmento.', 'Recomendação de momento/cadência com evidências e limites.'],
   'Produto': ['Problema de negócio, público, contrato de produto e fluxo atual.', 'Proposta de produto, UX ou implementação verificável conforme o pedido.'],
   'Qualidade e mensuração': ['Fontes, eventos, cobertura, janelas e chaves de relacionamento.', 'Diagnóstico de confiabilidade e limites para uso dos números.'],
+  'Metodologia de Trabalho com IA': ['Missão vinculada, tarefa, contexto e evidências pertinentes.', 'Decisão, plano, investigação, verificação ou avaliação registrada conforme a competência.'],
   'Contexto para IA': ['Briefing, arquivos e notas pertinentes à decisão.', 'Context pack com proveniência e recorte explícito.'],
   'Report Live': ['Run, período, contrato e artefatos certificados conforme a fase.', 'Auditoria, build, certificação ou publicação autorizada do Report Live.'],
 };

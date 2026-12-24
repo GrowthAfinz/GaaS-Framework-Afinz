@@ -203,7 +203,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const renderVirtualSection = (vs: NonNullable<SidebarProps['virtualSection']>) => {
-    const expanded = expandedSections[vs.title] ?? false;
+    const expanded = expandedSections[vs.title] ?? (vs.title === 'Operação IA');
     return (
       <div key={vs.title}>
         <div className="mt-3 flex items-center gap-1 px-1 pb-0.5">
