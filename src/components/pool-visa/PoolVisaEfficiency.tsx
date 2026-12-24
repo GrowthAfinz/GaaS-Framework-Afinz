@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { aggregatePool, type PoolDispatchRow } from './poolVisaModel';
 import { filterLpEvents, normalizeGroup, type LpEventRow, type LpFilters } from './poolVisaLpModel';
 import { CRM_ORIGINS, LP_CHANNELS, costRatio, sumCost } from './poolVisaCostModel';
-import { DATA as VITRINE, LATEST, toPositions } from './vitrine/model';
+import { briefingById, toPositions, type VitrineSnapshot } from './vitrine/model';
 
 const nf = (n: number) => n.toLocaleString('pt-BR');
 const pct = (n: number) => `${(n * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
@@ -10,11 +10,12 @@ const money = (n: number | null) => (n === null ? '—' : n.toLocaleString('pt-B
 const PIECE_TO_GROUP: Record<string, string> = { Moda: 'MODA', 'Saúde e Beleza': 'SAUDE_BELEZA', 'Família e Presentes': 'FAMILIA_PRESENTES', Genérico: 'GENERICO' };
 
 /** Onde cada marca apareceu nas extrações da vitrine (seleção registrada, não exibição). */
-function vitrineByBrand(): Map<string, { rounds: Set<string>; best: number; groups: Set<string> }> {
+function vitrineByBrand(snapshots: VitrineSnapshot[]): Map<string, { rounds: Set<string>; best: number; groups: Set<string> }> {
   const out = new Map<string, { rounds: Set<string>; best: number; groups: Set<string> }>();
-  for (const snap of VITRINE.positions) {
-    for (const p of toPositions(snap)) {
-      const brand = LATEST.get(p.ofertaId)?.MARCA;
+  for (const snapshot of snapshots) {
+    const briefing = briefingById(snapshot.briefing);
+    for (const p of toPositions(snapshot.positions)) {
+      const brand = briefing.get(p.ofertaId)?.MARCA;
       if (!brand) continue;
       const v = out.get(brand) ?? { rounds: new Set<string>(), best: 99, groups: new Set<string>() };
       v.rounds.add(p.versao);
@@ -30,7 +31,7 @@ const Th: React.FC<{ children: React.ReactNode; left?: boolean }> = ({ children,
 const Td: React.FC<{ children: React.ReactNode; left?: boolean; strong?: boolean; muted?: boolean }> = ({ children, left, strong, muted }) => <td className={`px-3 py-2 ${left ? 'text-left' : 'text-right tabular-nums'} ${strong ? 'font-bold text-slate-900' : ''} ${muted ? 'text-slate-400' : ''}`}>{children}</td>;
 
 /** Custo do CRM contra leitura e clique, por grupo da peça (WhatsApp) e por marca (LP). */
-export const EfficiencyCard: React.FC<{ rows: PoolDispatchRow[]; events: LpEventRow[]; lpFilters: LpFilters; lpBlocked: boolean; lpReady: boolean }> = ({ rows, events, lpFilters, lpBlocked, lpReady }) => {
+export const EfficiencyCard: React.FC<{ rows: PoolDispatchRow[]; events: LpEventRow[]; lpFilters: LpFilters; lpBlocked: boolean; lpReady: boolean; snapshots: VitrineSnapshot[] }> = ({ rows, events, lpFilters, lpBlocked, lpReady, snapshots }) => {
   const [mode, setMode] = useState<'peca' | 'marca'>('peca');
   const disparos = useMemo(() => rows.filter((r) => r.kind === 'disparo'), [rows]);
   const lpCost = useMemo(() => sumCost(disparos.filter((r) => (LP_CHANNELS as readonly string[]).includes(r.channel))), [disparos]);
@@ -57,7 +58,7 @@ export const EfficiencyCard: React.FC<{ rows: PoolDispatchRow[]; events: LpEvent
   const anyGroupClick = pieces.some((p) => p.clicks);
 
   const brands = useMemo(() => {
-    const vit = vitrineByBrand();
+    const vit = vitrineByBrand(snapshots);
     const by = new Map<string, number>();
     for (const e of lpEvents) if (e.brand) by.set(e.brand, (by.get(e.brand) ?? 0) + e.count);
     const total = [...by.values()].reduce((s, n) => s + n, 0);
@@ -68,7 +69,7 @@ export const EfficiencyCard: React.FC<{ rows: PoolDispatchRow[]; events: LpEvent
         return { brand, clicks, share: total ? clicks / total : 0, per1000: lpCost.value && lpCost.known === lpCost.total ? (clicks / lpCost.value) * 1000 : null, rounds: v?.rounds.size ?? 0, best: v && v.best < 99 ? v.best : null, groups: v ? [...v.groups].length : 0 };
       }).sort((a, b) => b.clicks - a.clicks),
     };
-  }, [lpEvents, lpCost]);
+  }, [lpEvents, lpCost, snapshots]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Eficiência por grupo da peça e por marca">
