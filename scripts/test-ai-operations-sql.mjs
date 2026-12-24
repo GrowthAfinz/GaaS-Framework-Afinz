@@ -8,7 +8,7 @@ const other = "22222222-2222-4222-8222-222222222222";
 const task = "33333333-3333-4333-8333-333333333333";
 const migration = readFileSync(
   new URL(
-    "../supabase/migrations/20261224180000_growth_ai_operations.sql",
+    "../supabase/migrations/20261224144903_growth_ai_operations.sql",
     import.meta.url,
   ),
   "utf8",
