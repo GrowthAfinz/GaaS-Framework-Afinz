@@ -198,3 +198,32 @@ export const operationError = (e: unknown) => {
     return "Esta ação não está disponível no estado atual da missão.";
   return "Não foi possível acessar a Operação IA. Confira a conexão e a disponibilidade da base.";
 };
+
+export async function recentMissionDeliveries(): Promise<MissionEvent[]> {
+  const { data, error } = await supabase
+    .from("growth_ai_mission_events")
+    .select("*")
+    .eq("kind", "checkpoint")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return ((data || []) as MissionEvent[]).filter((event) =>
+    Boolean(event.body.evidence || event.body.delivery_ref),
+  );
+}
+
+/** Do not repeat checkpoint evidence when its canonical Páginas IA record is already visible. */
+export function visibleMissionDeliveries(
+  events: MissionEvent[],
+  legacyKeys: string[],
+  limit = 100,
+) {
+  const known = new Set(legacyKeys);
+  return events
+    .filter(
+      (e) =>
+        typeof e.body.delivery_ref !== "string" ||
+        !known.has(e.body.delivery_ref),
+    )
+    .slice(0, limit);
+}

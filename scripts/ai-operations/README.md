@@ -37,3 +37,5 @@ Status decision exige stage decide, question, recommendation e options (alternat
 As decisões e o encerramento da missão são ações do Operator Owner ou do administrador por meio da interface. Concluir a missão certifica a entrega aprovada, não um outcome de negócio. O agente não envia, publica ou altera produção além do escopo explicitamente autorizado. A integração não inicia LLM em background.
 
 A avaliação de skills (gaas-skill-quality) pode ser uma missão própria ou checkpoint quando pertinente. Para aprendizado, proponha contribuição ao Vault ou registro de resultado usando os fluxos existentes e autorizados; não crie versão paralela do conhecimento. A UI apresenta a versão/registro original dos checkpoints, não um estado em tempo real.
+
+As entregas podem ser lidas diretamente dos checkpoints com evidência na seção existente Entregas IA. Um delivery_ref já visível na projeção de Páginas IA é deduplicado. Quando uma fonte antiga estiver indisponível, a interface informa a limitação e oferece as evidências de missões já registradas.

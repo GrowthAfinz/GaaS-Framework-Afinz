@@ -7,6 +7,7 @@ import {
   isOperationSection,
   missionBrief,
   needsOperator,
+  visibleMissionDeliveries,
   type Mission,
 } from "./aiOperationsService";
 
@@ -38,6 +39,21 @@ describe("Operação IA", () => {
     expect(text).toContain("Claude Code");
     expect(text).toContain("gaas-grilling");
     expect(text).toContain("read");
+  });
+  it("keeps checkpoint evidence when the source is unavailable and deduplicates visible legacy pages", () => {
+    const event = {
+      id: "e",
+      mission_id: "mission-test",
+      revision: 2,
+      kind: "checkpoint",
+      actor_id: null,
+      executor: "codex" as const,
+      stage: "decide" as const,
+      body: { delivery_ref: "crm:1", evidence: "source" },
+      created_at: m.updated_at,
+    };
+    expect(visibleMissionDeliveries([event], [])).toHaveLength(1);
+    expect(visibleMissionDeliveries([event], ["crm:1"])).toHaveLength(0);
   });
   it("renders a loading shell without inventing mission data", () => {
     const html = renderToStaticMarkup(

@@ -3,6 +3,7 @@
  * Tabela e Galeria, filtros por agente, tipo e status, e a página aberta no formato do dossiê.
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { MissionDeliveries } from './MissionDeliveries';
 import { AlertTriangle, ChevronRight, LayoutGrid, ListPlus, Search, Table2 } from 'lucide-react';
 import { CHIP_COLORS } from '../components/database/viewEngine';
 import type { NotionColor } from '../types/notion';
@@ -34,6 +35,7 @@ export interface AiPagesProps {
   onTurnIntoCard: (page: AiPage) => Promise<void>;
   onOpenTask: (taskId: string) => void;
   onRequestMission?: (taskId?: string) => void;
+  onOpenMission?: (id:string)=>void;
   now?: Date;
 }
 
@@ -96,6 +98,7 @@ export function AiPages(props: AiPagesProps) {
           </div>
         )}
 
+        {section === 'todas' && props.onOpenMission && <div className="mt-5"><MissionDeliveries legacyKeys={(pages||[]).map(p=>p.key)} onOpenMission={props.onOpenMission}/></div>}
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-md bg-[var(--notion-hover)] p-0.5" role="group" aria-label="Visão">
             {([['tabela', 'Tabela', Table2], ['galeria', 'Galeria', LayoutGrid]] as const).map(([id, name, Icon]) => (

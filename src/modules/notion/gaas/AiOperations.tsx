@@ -35,11 +35,14 @@ import type { WorkItem } from "../../../components/growth-learning/development/w
 import { CHIP_COLORS } from "../components/database/viewEngine";
 import type { NotionColor } from "../types/notion";
 import type { AiPage } from "./aiPagesData";
+import { MissionDeliveries } from "./MissionDeliveries";
 
 interface Props {
   section: OperationSection;
   tasks: WorkItem[];
   focusTaskId?: string | null;
+  focusMissionId?: string | null;
+  failedSources?: string[];
   onClearTask?: () => void;
   pages: AiPage[] | null;
   canEdit: boolean;
@@ -258,6 +261,13 @@ export function AiOperations(props: Props) {
       live = false;
     };
   }, [selected, missions]);
+  useEffect(() => {
+    if (props.focusMissionId) {
+      setSelected(props.focusMissionId);
+      setSelectedAgent(null);
+      setActiveStage(null);
+    }
+  }, [props.focusMissionId]);
   const update = (m: Mission) =>
     setMissions((previous) => [
       m,
@@ -271,7 +281,9 @@ export function AiOperations(props: Props) {
   const dialogTarget = dialogMission;
   const canControl = (m: Mission) =>
     canEdit && (m.operator_id === viewerId || isAdmin);
-  const waiting = (missions || []).filter(m => needsOperator(m) && canControl(m));
+  const waiting = (missions || []).filter(
+    (m) => needsOperator(m) && canControl(m),
+  );
   const list = (missions || []).filter(
     (m) =>
       (!props.focusTaskId || m.task_id === props.focusTaskId) &&
@@ -1036,6 +1048,24 @@ export function AiOperations(props: Props) {
                         <ChevronRight size={12} className="inline" />
                       </button>
                     </div>
+                    {props.failedSources?.length ? (
+                      <div
+                        role="alert"
+                        className="mb-3 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                      >
+                        Fontes de entregas existentes indisponíveis:{" "}
+                        {props.failedSources.join(", ")}.
+                      </div>
+                    ) : null}
+                    <MissionDeliveries
+                      legacyKeys={(props.pages || []).map((p) => p.key)}
+                      compact
+                      onOpenMission={(id) => {
+                        const found = missions?.find((m) => m.id === id);
+                        if (found) open(found);
+                        else void load();
+                      }}
+                    />
                     {props.pages === null ? (
                       <p className="text-sm">Carregando entregas…</p>
                     ) : props.pages.length === 0 ? (
