@@ -148,3 +148,33 @@ select.nw-b { max-width: 190px; padding-right: 6px; cursor: pointer; }
 .nw-win :is(input, select) { height: 34px; padding: 0 10px; border: 1px solid #d3dce5; border-radius: 8px; background: var(--notion-card); color: var(--notion-text); font-size: 13.5px; }
 @media (max-width: 1000px) { .nw-home { grid-template-columns: 1fr; height: auto; } .nw-idt { grid-template-columns: 1fr; height: auto; } .nw-rail { border-left: 0; border-top: 1px solid var(--nw-line); } }
 @media (prefers-reduced-motion: reduce) { .nw-tl .chev svg { transition: none; } }
+/* oportunidades: lista em Meu trabalho e janela de decisão */
+.nw-opf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 12px; }
+.nw-opst { color: var(--nw-ink3); font-size: 12px; text-align: left; }
+.nw-opst:hover { color: #0e7490; text-decoration: underline; }
+.nw-opst.warn { color: #b45309; }
+.nw-opw { display: flex; flex-direction: column; width: min(980px, 100%); max-height: 100%; overflow: hidden; border-radius: 14px; outline: none; background: var(--notion-bg); box-shadow: 0 24px 60px -18px rgba(15, 23, 42, .5); }
+.nw-win:focus { outline: none; }
+.nw-ovl:has(> .nw-opw) { height: var(--screen-h, 100vh); }
+.nw-opw > header { display: flex; align-items: flex-start; gap: 8px; flex: none; padding: 16px 18px 12px; border-bottom: 1px solid var(--nw-line); }
+.nw-opw h2 { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.nw-opw h3 { display: flex; align-items: center; gap: 8px; margin: 20px 0 6px; font-size: 13.5px; font-weight: 600; }
+.nw-opw h3 input { width: 170px; height: 26px; padding: 0 8px; border: 1px solid #d3dce5; border-radius: 7px; background: var(--notion-card); font-size: 12px; font-weight: 400; }
+.nw-opb { display: grid; grid-template-columns: minmax(0, 1fr) 292px; min-height: 0; }
+.nw-opb > .x { min-width: 0; overflow: auto; padding: 16px 18px 20px; }
+.nw-opb :is(th, td) { padding: 7px 8px; }
+.nw-opt { max-height: 300px; overflow: auto; border: 1px solid var(--nw-line); border-radius: 8px; }
+.nw-opt thead th { position: sticky; top: 0; background: var(--notion-card); }
+.nw-opl { margin: 6px 0 10px; padding-left: 18px; list-style: disc; }
+.nw-opl li { margin: 3px 0; }
+.nw-opn { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #fffbeb; color: #92400e; }
+.nw-opn.ok { background: #ecfdf3; color: #166534; }
+.nw-opn.late { background: #fdf3f3; color: #a11d1d; }
+.nw-opa { display: grid; gap: 7px; margin-top: 16px; }
+.nw-opa .nw-b { justify-content: center; }
+.nw-opd { display: grid; gap: 10px; margin-top: 16px; }
+.nw-opd label { display: grid; gap: 4px; min-width: 0; color: var(--nw-ink3); font-size: 12.5px; }
+.nw-opd label.ck { display: flex; align-items: center; gap: 7px; color: var(--notion-text); }
+.nw-opd :is(input:not([type="checkbox"]), select, textarea) { width: 100%; min-width: 0; padding: 6px 9px; border: 1px solid #d3dce5; border-radius: 8px; background: var(--notion-card); color: var(--notion-text); font-size: 13px; }
+.nw-opd .b { display: flex; justify-content: flex-end; gap: 7px; }
+@media (max-width: 860px) { .nw-opb { grid-template-columns: 1fr; overflow: auto; } }

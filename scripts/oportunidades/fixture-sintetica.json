@@ -1,0 +1,23 @@
+{
+  "source_ok": true, "snapshot_id": "foto-1", "snapshot_at": "2026-03-20T12:00:00Z", "business_cutoff": "2026-03-19", "today": "2026-03-20", "window_start": "2026-02-18", "front_key": "aq",
+  "holidays": [], "open_group": [], "expected": { "base.renovacao": 4, "mapa.jornada_sem_campanha": 4 },
+  "assets": [
+    { "id": "base_exemplo_a", "name": "Base Exemplo A", "front_key": "aq", "current": "row_a_v1", "next": "row_a_v2", "confirmed": false },
+    { "id": "base_exemplo_b", "name": "Base Exemplo B", "front_key": "aq", "current": "row_b_v1", "next": null },
+    { "id": "base_exemplo_c", "name": "Base Exemplo C", "front_key": "aq", "current": "row_c_v1", "next": null },
+    { "id": "base_exemplo_d", "name": "Base Exemplo D", "front_key": "aq", "current": "row_d_v1", "next": null }
+  ],
+  "rows": [
+    { "id": "row_a_v1", "status": "Disponível", "valid_to": "2026-03-10", "updated_at": "2026-03-01" },
+    { "id": "row_a_v2", "status": "Aguardando transferência", "status_since": "2026-03-05", "status_event": "evento 101", "deadline": "", "updated_at": "2026-03-05" },
+    { "id": "row_b_v1", "status": "Disponível", "valid_to": "2026-03-31", "updated_at": "2026-03-01" },
+    { "id": "row_c_v1", "status": "Disponível", "valid_to": "", "updated_at": "2026-03-01" },
+    { "id": "row_d_v1", "status": "Disponível", "valid_to": "2026-09-30", "updated_at": "2026-03-01" }
+  ],
+  "journeys": [
+    { "name": "JOR EXEMPLO (AÇÃO) SEM_CLASSIFICACAO", "bu": "B2C", "map_state": "sem_classificacao", "recent_records": 27 },
+    { "name": "JOR_EXEMPLO_SEM_CARD", "bu": "B2C", "map_state": "sem_card", "recent_records": 3 },
+    { "name": "JOR_EXEMPLO_COM_CAMPANHA", "bu": "B2C", "map_state": "campanha", "recent_records": 12 },
+    { "name": "JOR_EXEMPLO_PARADA", "bu": "B2C", "map_state": "sem_classificacao", "recent_records": 0 }
+  ]
+}

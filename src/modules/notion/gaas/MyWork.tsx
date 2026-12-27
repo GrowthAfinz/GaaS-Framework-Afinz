@@ -3,7 +3,7 @@
  * missões que esperam a pessoa, os prazos, as tarefas dela e o que o time andou fazendo. Os sinais do período
  * (o resto da antiga Fila) ficam na segunda visão, "Sinais".
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import { Plus } from 'lucide-react';
 import { LoopAttention } from '../../../components/growth-learning/attention/LoopAttention';
@@ -17,6 +17,8 @@ import type { DailyProjectRef } from './tasksAdapter';
 import { EXECUTORS, type Mission } from './aiOperationsService';
 import { isClosed, isLate } from './roadmapModel';
 import { loadActivity, whenLabel, type ActivityItem } from './workData';
+import { Opportunities } from './Opportunities';
+import type { Opportunity } from './opportunityService';
 import { Box, DueChip, PersonAvatar, Segmented, StatusGlyph, TaskMini } from './workParts';
 
 const ORDER: TaskStatus[] = ['em_execucao', 'bloqueada', 'pronta', 'planejando', 'backlog'];
@@ -24,11 +26,12 @@ const DAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sáb
 const same = (a?: string | null, b?: string | null) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
 
 interface Props {
-  tasks: WorkItem[]; projects: DailyProjectRef[]; initiatives: Initiative[]; users: NotionUser[]; me: string | null; canEdit: boolean;
+  tasks: WorkItem[]; projects: DailyProjectRef[]; initiatives: Initiative[]; users: NotionUser[]; me: string | null; canEdit: boolean; isAdmin: boolean;
   missions: Mission[];
   /** Eventos e candidatas do período, com o filtro de datas (vem da tela que abriga o módulo). */
   signals?: React.ReactNode;
-  onAlertCount: (n: number) => void;
+  onAlertCount: (n: number) => void; onOpportunityCount: (n: number) => void;
+  onTaskCreated: (id: string) => Promise<void>; onOpenSource: (o: Opportunity) => void;
   onOpenTask: (id: string) => void; onNewTask: () => void; onOpenMission: (id: string) => void;
 }
 const wantsSignals = () => Boolean(readGrowthLearningItem(window.location.search)) && new URLSearchParams(window.location.search).get('section') === 'feed';
@@ -37,11 +40,13 @@ const missionReason = (m: Mission) => m.status === 'decision' ? (m.options.lengt
   : m.status === 'review' ? 'Entrega pronta para conferir' : `Falta levar o briefing para o ${EXECUTORS[m.executor]}`;
 const missionAction = (m: Mission) => (m.status === 'decision' ? 'Responder' : m.status === 'review' ? 'Conferir' : 'Trabalhar com IA');
 
-export function MyWork({ tasks, projects, initiatives, users, me, canEdit, missions, signals, onAlertCount, onOpenTask, onNewTask, onOpenMission }: Props) {
+export function MyWork({ tasks, projects, initiatives, users, me, canEdit, isAdmin, missions, signals, onAlertCount, onOpportunityCount, onTaskCreated, onOpenSource, onOpenTask, onNewTask, onOpenMission }: Props) {
   const today = saoPauloToday();
   const [view, setView] = useState<'hoje' | 'sinais'>(() => (signals && wantsSignals() ? 'sinais' : 'hoje'));
   const [scope, setScope] = useState<'meus' | 'time'>('meus');
   const [alerts, setAlerts] = useState(0);
+  const [chances, setChances] = useState(0);
+  const countChances = useCallback((n: number) => { setChances(n); onOpportunityCount(n); }, [onOpportunityCount]);
   const [activity, setActivity] = useState<{ items: ActivityItem[]; failed: string[] } | null>(null);
   // Link antigo da Fila com um evento (?section=feed&item=) abre direto nos sinais.
   useEffect(() => { const f = () => { if (signals && wantsSignals()) setView('sinais'); }; window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f); }, [signals]);
@@ -85,16 +90,17 @@ export function MyWork({ tasks, projects, initiatives, users, me, canEdit, missi
         {view === 'sinais' ? signals : (
           <div className="nw-home">
             <div className="nw-stack">
-              <Box title="Precisa de você" count={waiting.length + alerts} warn grow>
+              <Box title="Precisa de você" count={waiting.length + alerts + chances} warn grow={3}>
                 {waiting.map(m => (
                   <div key={m.id} className="nw-need w">
                     <div className="t">{m.title}</div><div className="m">{missionReason(m)}</div>
                     <div className="r"><button type="button" className="nw-b s pri" onClick={() => onOpenMission(m.id)}>{missionAction(m)}</button>{byId.has(m.task_id) && <button type="button" className="nw-b s" onClick={() => onOpenTask(m.task_id)}>Ver tarefa</button>}</div>
                   </div>
                 ))}
+                <Opportunities tasks={tasks} users={users} me={me} canEdit={canEdit} isAdmin={isAdmin} onCount={countChances} onOpenTask={onOpenTask} onOpenMission={onOpenMission} onTaskCreated={onTaskCreated} onOpenSource={onOpenSource} />
                 <LoopAttention placement="work" onCountChange={n => { setAlerts(n); onAlertCount(n); }} onOpenTask={id => { if (!byId.has(id)) return false; onOpenTask(id); return true; }} />
               </Box>
-              <Box title="Próximos prazos" grow aside={<>{lateCount > 0 && <span className="nw-ch late">{lateCount} {lateCount === 1 ? 'atrasado' : 'atrasados'}</span>}
+              <Box title="Próximos prazos" grow={2} aside={<>{lateCount > 0 && <span className="nw-ch late">{lateCount} {lateCount === 1 ? 'atrasado' : 'atrasados'}</span>}
                 <Segmented<'meus' | 'time'> label="De quem são os prazos" value={scope} onChange={setScope} options={[{ id: 'meus', label: 'Meus' }, { id: 'time', label: 'Time' }]} /></>}>
                 {due.slice(0, 40).map(t => <button key={t.id} type="button" className="nw-li" onClick={() => onOpenTask(t.id)}><StatusGlyph status={t.status} /><span className="ell" title={t.title}>{t.title}</span><span className="d"><DueChip task={t} today={today} /></span></button>)}
                 {!due.length && <p className="nw-empty">{scope === 'meus' ? 'Nenhum prazo aberto com você.' : 'Nenhuma tarefa aberta com prazo.'}</p>}

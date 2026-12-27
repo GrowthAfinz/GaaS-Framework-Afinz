@@ -62,9 +62,9 @@ export function TaskMini({ task, above, progress, ownerId, today, onOpen }: {
     </button>
   );
 }
-export function Box({ title, count, warn, aside, grow, children }: { title: string; count?: number | null; warn?: boolean; aside?: React.ReactNode; grow?: boolean; children: React.ReactNode }) {
+export function Box({ title, count, warn, aside, grow, children }: { title: string; count?: number | null; warn?: boolean; aside?: React.ReactNode; grow?: number; children: React.ReactNode }) {
   return (
-    <section className="nw-box" aria-label={title} style={grow ? { flex: '1 1 0' } : undefined}>
+    <section className="nw-box" aria-label={title} style={grow ? { flex: `${grow} 1 0` } : undefined}>
       <header>{title}{count != null && count > 0 && <span className={`nw-ch ${warn ? 'soft' : ''}`}>{count}</span>}<span className="nw-sp" />{aside}</header>
       <div>{children}</div>
     </section>
