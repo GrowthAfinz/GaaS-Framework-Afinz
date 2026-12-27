@@ -29,6 +29,7 @@ import {
 import { BlockList } from '../editor/BlockList';
 import { PropertyCell } from './PropertyCell';
 import { EmojiPicker } from '../ui/EmojiPicker';
+import { PageIcon } from '../ui/PageIcon';
 import { CoverPicker } from '../ui/CoverPicker';
 import { PageComments } from '../editor/PageComments';
 
@@ -213,11 +214,12 @@ export const RowPeekModal: React.FC<RowPeekModalProps> = ({
               className={page.icon ? 'text-4xl hover:opacity-80 transition-opacity' : 'text-xs px-2 py-1 rounded text-[var(--notion-text-muted)] hover:bg-[var(--notion-hover)]'}
               title={page.icon ? 'Trocar ou remover ícone' : 'Adicionar ícone'}
             >
-              {page.icon || '+ Adicionar ícone'}
+              {page.icon ? <PageIcon icon={page.icon} size={32} /> : '+ Adicionar ícone'}
             </button>
             {showEmojiPicker && (
               <EmojiPicker
                 currentIcon={page.icon}
+                title={page.title}
                 onSelect={(emoji) => {
                   onUpdatePage(pageId, { icon: emoji });
                   setShowEmojiPicker(false);

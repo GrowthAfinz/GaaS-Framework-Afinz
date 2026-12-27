@@ -133,10 +133,12 @@
 }
 
 .nt-tasks:not(.dark)[data-tone] {
-    --notion-text: #111b2b;
-    --notion-text-muted: #344559;
+    --notion-text: #0f172a;
+    --notion-text-muted: #5b6b80;
     --notion-card: #fff;
-    --notion-border: #8492a3;
+    --notion-border: #e2e8f0;
+    --notion-hover: #eef3f7;
+    --notion-active: #e2e9f0;
 }
 
 .nt-tasks:not(.dark)[data-tone="padrao"] {
@@ -163,18 +165,9 @@
 }
 
 .nt-tasks .nt-page-heading textarea {
-    font-size: clamp(1.4rem, 2vw, 1.8rem);
-}
-
-.nt-tasks .nt-page-heading button.group\/icon {
-    width: 44px;
-    height: 44px;
-    font-size: 28px;
-}
-
-.nt-tasks .nt-page-heading:has(button.group\/icon) > div:has(button.group\/icon) {
-    margin-top: 0;
-    margin-bottom: 4px;
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -.01em;
 }
 
 .nt-tasks .nt-board {
@@ -197,17 +190,16 @@
 }
 
 .nt-tasks {
-  --nt-panel: color-mix(in srgb, var(--notion-sidebar-bg) 82%, #6297af 18%);
-  --nt-line: color-mix(in srgb, var(--notion-sidebar-bg) 65%, var(--notion-border));
-  --nt-accent: #087785;
+  --nt-panel: color-mix(in srgb, var(--notion-sidebar-bg) 88%, #dbe4ec);
+  --nt-line: var(--notion-border);
+  --nt-accent: #0e7490;
 }
 .nt-tasks.dark { --nt-accent: #75d6df; --nt-panel: #27333a; }
 .nt-tasks:not(.dark)[data-tone="padrao"] {
-  --notion-bg: #f3f7fa;
-  --notion-sidebar-bg: #eaf2f5;
+  --notion-bg: #fdfefe;
+  --notion-sidebar-bg: #f5f8fa;
 }
 .nt-tasks .nt-database-heading .nt-page-heading { padding-top: 12px; }
-.nt-tasks .nt-database-heading .nt-page-heading > div:has(button.group\/icon) { display: none; }
 .nt-tasks .nt-database-heading .nt-page-heading > div:first-child { margin-bottom: 2px; }
 .nt-tasks .nt-column-menu { position: relative; width: max-content; margin: 0 0 8px auto; z-index: 24; font-size: 12px; }
 .nt-tasks .nt-column-menu summary { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 9px; border: 1px solid var(--nt-line); border-radius: 5px; background: var(--notion-card); }
@@ -234,8 +226,7 @@
 .nt-tasks .nt-open-task { flex: none; padding: 4px; color: var(--notion-text-muted); }
 .nt-tasks .nt-cell-value:is(:hover,:focus-visible), .nt-tasks .nt-open-task:is(:hover,:focus-visible) { color: var(--nt-accent); }
 .nt-tasks .nt-task-board { align-items: flex-start; }
-.nt-tasks .nt-task-board .nt-board-column { min-width: 0; min-height: 0; border-color: var(--nt-line); border-radius: 7px; background: var(--nt-panel); }
-.nt-tasks .nt-task-board .nt-board-column:nth-child(even) { background: color-mix(in srgb, var(--nt-panel) 84%, #84a991 16%); }
+.nt-tasks .nt-task-board .nt-board-column { min-width: 0; min-height: 0; border-color: transparent; border-radius: 10px; background: transparent; padding: 2px; }
 .nt-tasks .nt-task-board .nt-board-column:has(.nt-column-resize:active) { outline: 1px solid var(--nt-accent); }
 .nt-tasks .nt-task-board .nt-board-column:has([draggable="true"]) { align-self: stretch; }
 .nt-tasks .nt-task-board [draggable="true"] { border-color: var(--nt-line); }
@@ -285,3 +276,31 @@
 .nt-tasks .nt-task-grid th.nt-lead { z-index: 4; background: var(--nt-panel); }
 .nt-tasks .nt-task-grid .nt-lead + .nt-pinned { left: 44px; }
 .nt-tasks .nt-task-grid .nt-tr.nt-tr-on .nt-lead, .nt-tasks .nt-task-grid .nt-tr.nt-tr-on .nt-pinned { background: color-mix(in srgb, #0e7490 7%, var(--notion-card)); }
+
+/* Tarefas e Roadmap (27/12/2026): moldura clara, conteúdo num painel, barra lateral sem caixa e ícone livre em toda página. */
+.nt-tasks { background: var(--notion-sidebar-bg) !important; }
+.nt-tasks .nt-pane { margin: 10px 12px 12px 0; border: 1px solid var(--notion-border); border-radius: 12px; background: var(--notion-bg); box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
+.nt-tasks .nt-pane > .nt-root { background: transparent; }
+.nt-tasks .nt-on, .nt-tasks .nt-nav.on, .nt-tasks .nt-rail button.on { background: #e0f0f4; color: #0b5d73; }
+.nt-tasks.dark :is(.nt-on, .nt-nav.on, .nt-rail button.on) { background: #1f3b43; color: #a5e3ee; }
+.nt-tasks .nt-nav { display: flex; align-items: center; gap: 4px; min-height: 31px; padding-right: 7px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--notion-text); }
+.nt-tasks .nt-nav:not(.on):hover { background: var(--notion-hover); }
+.nt-tasks .nt-nav.on { font-weight: 600; }
+.nt-tasks .nt-nav-icon { display: grid; place-items: center; flex: none; padding: 3px; border-radius: 6px; }
+.nt-tasks button.nt-nav-icon:not(:disabled):hover { background: var(--notion-active); }
+.nt-tasks .nt-nav-label { flex: 1; min-width: 0; padding-block: 5px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.nt-tasks .nt-nav-count { flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--notion-text-muted); }
+.nt-tasks .nt-nav-count.warn { padding: 0 7px; border-radius: 9px; background: #fde68a; color: #7c3a06; font-weight: 700; }
+.nt-tasks .nt-nav-acts { display: none; }
+.nt-tasks .nt-nav:is(:hover, :focus-within) .nt-nav-acts { display: flex; }
+.nt-tasks .nt-nav-sub { margin-left: 17px; padding-left: 7px; border-left: 1px solid var(--notion-border); }
+.nt-tasks .nt-rail { display: flex; flex-direction: column; gap: 3px; width: 48px; flex: none; padding: 12px 7px; overflow-y: auto; }
+.nt-tasks .nt-rail button { display: grid; place-items: center; flex: none; height: 32px; border-radius: 8px; color: var(--notion-text-muted); }
+.nt-tasks .nt-rail button:not(.on):hover { background: var(--notion-hover); }
+.nt-tasks .nt-page-icon { display: grid; place-items: center; padding: 4px; margin-left: -4px; border-radius: 9px; }
+.nt-tasks .nt-page-icon:hover { background: var(--notion-hover); }
+.nt-tasks .nt-page-tools { min-height: 22px; }
+.nt-tasks .nt-page-heading { padding-top: 0; }
+.nt-tasks :is(button, a, input, summary):focus-visible { outline: 2px solid var(--nt-accent); outline-offset: 1px; }
+/* Campo de texto cresce com o conteúdo: parágrafo longo não fica mais cortado em uma linha. */
+.nt-root :is([data-block-id], .nt-page-heading) textarea { field-sizing: content; overflow: hidden; }

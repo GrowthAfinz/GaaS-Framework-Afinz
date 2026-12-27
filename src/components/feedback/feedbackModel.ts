@@ -163,12 +163,12 @@ export const isOpen = (status: FeedbackStatus) => OPEN_STATUSES.includes(status)
 export const FRONTS = ['Aquisição CRM', 'Rentabilização CRM', 'Cross-sell CRM', 'Mídia Paga', 'Originação B2C', 'Spec Driven Development'];
 
 export const LEARNING_SECTION_LABELS: Record<string, string> = {
-  feed: 'Fila',
+  feed: 'Meu trabalho',
   daily: 'Visão Daily',
   structure: 'Estrutura CRM',
   vault: 'Wiki',
   corrections: 'Correções e melhorias',
-  investigations: 'Tarefas e acompanhamento',
+  investigations: 'Tarefas e Roadmap',
   'report-live': 'Report Live',
   bets: 'Apostas',
   outcomes: 'Outcomes',

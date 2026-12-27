@@ -16,6 +16,11 @@ import { loadSubtasks, patchTask } from '../../components/growth-learning/develo
 import { TaskCardFooter, type DailyPulse } from './gaas/TaskCardFooter';
 import { TasksHome } from './gaas/TasksHome';
 import { WorkStrip } from './gaas/WorkStrip';
+import { MyWork } from './gaas/MyWork';
+import { Roadmap } from './gaas/Roadmap';
+import { listMissions, type Mission } from './gaas/aiOperationsService';
+import { listAttention } from '../../components/growth-learning/attention/attentionService';
+import { readTaskScreen, writeTaskScreen, type TaskScreen } from '../../components/growth-learning/growthLearningNavigation';
 import { AiPages } from './gaas/AiPages';
 import { AiOperations } from './gaas/AiOperations';
 import { isOperationSection, type OperationSection } from './gaas/aiOperationsService';
@@ -36,23 +41,32 @@ import { SDD_PAGE, GAAS_FRONT, GAAS_FRONT_NAME, SYNCED_PROPS, SYSTEM_PROP_IDS, T
 import './notion.css';
 import 'katex/dist/katex.min.css';
 
+interface ModuleProps {
+  /** Eventos e candidatas do período: segunda visão de Meu trabalho. */
+  signals?: React.ReactNode;
+  /** Quantas coisas esperam a pessoa (contador da aba). */
+  onPendingChange?: (n: number) => void;
+}
 /** Módulo estilo Notion (base: notion-clone, MIT) ligado ao Supabase. Ocupa o espaço do contêiner. */
-export function NotionModule() {
+export function NotionModule({ signals, onPendingChange }: ModuleProps = {}) {
   const { user } = useAuth();
   const me = user?.id ?? null;
   const [state, setState] = useState<{ workspace: NotionWorkspace; ctx: NotionContext; seeded: boolean } | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setError('');
-    loadNotion(me).then(setState).catch(() => setError('Não foi possível carregar Tarefas e acompanhamento. Confira a conexão e tente de novo.'));
+    loadNotion(me).then(setState).catch(() => setError('Não foi possível carregar Tarefas e Roadmap. Confira a conexão e tente de novo.'));
   }, [me]);
   useEffect(() => { load(); }, [load]);
   if (error) return <div className="nt-root flex h-full items-center justify-center gap-3 text-sm">{error}<button className="rounded-md border px-3 py-1.5" onClick={load}>Tentar de novo</button></div>;
-  if (!state) return <div className="nt-root flex h-full items-center justify-center text-sm text-[var(--notion-text-muted)]">Carregando Tarefas e acompanhamento…</div>;
-  return <NotionApp key={me || 'anon'} initial={state.workspace} ctx={state.ctx} seeded={state.seeded} />;
+  if (!state) return <div className="nt-root flex h-full items-center justify-center text-sm text-[var(--notion-text-muted)]">Carregando Tarefas e Roadmap…</div>;
+  return <NotionApp key={me || 'anon'} initial={state.workspace} ctx={state.ctx} seeded={state.seeded} signals={signals} onPendingChange={onPendingChange} />;
 }
 
-function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: NotionContext; seeded: boolean }) {
+/** Topo da barra lateral: a página inicial do espaço e o quadro com todas as frentes. */
+const MAIN_PAGES = ['page_inicio', TASKS_PAGE];
+
+function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModuleProps & { initial: NotionWorkspace; ctx: NotionContext; seeded: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const {
     workspace,
@@ -76,7 +90,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
     applyTemplate,
     importMarkdownPage,
     setActivePage,
-    updatePage,
+    updatePage: storeUpdatePage,
     createPage,
     archivePage,
     restorePage,
@@ -97,6 +111,8 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
     updateDatabaseView,
     exportJSON,
   } = useNotion(initial);
+  // Ícone escolhido por alguém fica marcado: a troca de padrões da tela não mexe mais nele.
+  const updatePage = useCallback((id: string, partial: Partial<NotionPage>) => storeUpdatePage(id, 'icon' in partial ? { ...partial, iconSet: true } : partial), [storeUpdatePage]);
 
   /* ---------- sincronização com o Supabase ---------- */
   const baselineRef = useRef<Snapshot | null>(null);
@@ -578,6 +594,21 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
 
   /* ---------- Páginas IA: saídas dos agentes, lidas das tabelas que já existem ---------- */
   const [aiSection, setAiSection] = useState<AiSection | OperationSection | null>(null);
+  /** Telas do trabalho que não são páginas do espaço: Meu trabalho (antiga Fila) e Roadmap. A URL guarda a escolha. */
+  const [screen, setScreenState] = useState<TaskScreen | null>(() => readTaskScreen(window.location.search));
+  const setScreen = useCallback((next: TaskScreen | null) => { setScreenState(next); writeTaskScreen(next); }, []);
+  useEffect(() => {
+    // Link da antiga Fila, da Wiki ou da Daily com o módulo já aberto.
+    const f = () => { const next = readTaskScreen(window.location.search); setScreenState(next); if (next) { setAiSection(null); setAiOpen(null); } };
+    window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f);
+  }, []);
+  const goSection = useCallback((section: AiSection | OperationSection) => { setScreen(null); setAiSection(section); }, [setScreen]);
+  const [missions, setMissions] = useState<Mission[]>([]);
+  useEffect(() => { void listMissions().then(setMissions).catch(() => undefined); }, [screen]);
+  const [alertCount, setAlertCount] = useState(0);
+  useEffect(() => { void listAttention().then(l => setAlertCount(l.filter(i => !i.hidden).length)).catch(() => undefined); }, []);
+  const pending = alertCount + missions.filter(m => m.operator_id === ctx.me && ['decision', 'review', 'queued'].includes(m.status)).length;
+  useEffect(() => { onPendingChange?.(pending); }, [pending, onPendingChange]);
   const [operationMissionId, setOperationMissionId] = useState<string|null>(null);
   const [operationTaskId, setOperationTaskId] = useState<string|null>(null);
   const [operationAdmin, setOperationAdmin] = useState(false);
@@ -594,19 +625,42 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
     loadAi();
     // Link direto (?ai_page=<chave>) abre a página.
     const key = new URLSearchParams(window.location.search).get('ai_page');
-    if (key) { setAiSection('todas'); setAiOpen(key); }
+    if (key) { setScreenState(null); setAiSection('todas'); setAiOpen(key); }
   }, [loadAi]);
   // Outra página aberta (busca, link de Tarefa) sai das Páginas IA. Na montagem não mexe, para o link direto valer.
   const aiPageSeen = useRef(activePage?.id);
-  useEffect(() => { if (aiPageSeen.current === activePage?.id) return; aiPageSeen.current = activePage?.id; setAiSection(null); setAiOpen(null); }, [activePage?.id]);
-  const selectPage = useCallback((pageId: string) => { setAiSection(null); setAiOpen(null); setActivePage(pageId); }, [setActivePage]);
+  useEffect(() => { if (aiPageSeen.current === activePage?.id) return; aiPageSeen.current = activePage?.id; setAiSection(null); setAiOpen(null); setScreen(null); }, [activePage?.id]);
+  const selectPage = useCallback((pageId: string) => { setAiSection(null); setAiOpen(null); setScreen(null); setActivePage(pageId); }, [setActivePage, setScreen]);
+  const screens = useMemo(() => ({
+    items: [{ id: 'meu', icon: 'i:check', title: 'Meu trabalho', count: pending }, { id: 'roadmap', icon: 'i:map', title: 'Roadmap' }],
+    activeId: screen,
+    onSelect: (id: string) => { setAiSection(null); setAiOpen(null); setScreen(id as TaskScreen); },
+  }), [pending, screen, setScreen]);
   const aiSidebar = useMemo(() => ({
     title: 'Operação IA',
-    items: [{id:'operacao',icon:'◉',title:'Visão geral',indent:true},{id:'missoes',icon:'◫',title:'Missões',indent:true},{id:'agentes',icon:'♙',title:'Agentes',indent:true},...AI_SECTIONS.map(s => ({ id: s.id, icon: s.icon, title: s.id==='todas'?'Entregas IA':s.title, indent: true, count: aiData.pages ? sectionCount(aiData.pages, s.id) : undefined }))],
+    icon: 'i:bot',
+    items: [{id:'operacao',icon:'i:bot',title:'Visão geral'},{id:'missoes',icon:'i:target',title:'Missões'},{id:'agentes',icon:'i:users',title:'Agentes'},...AI_SECTIONS.map(s => ({ id: s.id, icon: s.icon, title: s.id==='todas'?'Entregas IA':s.title, count: aiData.pages ? sectionCount(aiData.pages, s.id) : undefined }))],
     activeId: aiSection,
-    onSelect: (id: string) => { setOperationTaskId(null); setOperationMissionId(null); setAiSection(id as AiSection | OperationSection); setAiOpen(null); },
-  }), [aiData.pages, aiSection]);
+    onSelect: (id: string) => { setOperationTaskId(null); setOperationMissionId(null); goSection(id as AiSection | OperationSection); setAiOpen(null); },
+  }), [aiData.pages, aiSection, goSection]);
   const openTaskWindow = useCallback((taskId: string) => { setPeekPageId(taskRowId(taskId)); setPeekDatabaseId(TASKS_DB); }, []);
+  const taskList = useMemo(() => [...ctx.tasks.values()], [ctx.tasks, workspace.databases]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Tarefa nova a partir de Meu trabalho ou de uma iniciativa do Roadmap: grava e abre a janela dela. */
+  const addTaskWith = useCallback((fields: Partial<WorkItem>) => {
+    const front = fields.front_key || ctx.fronts.find(f => !f.archived)?.key || GAAS_FRONT;
+    const base = newWork(workspaceOfFront(front), 'task');
+    void createTask({ title: 'Nova tarefa', ...fields, front_key: front }, base).then(saved => { applyTaskChanges([saved]); openTaskWindow(saved.id); }).catch(e => showToast(taskError(e)));
+  }, [ctx.fronts, applyTaskChanges, openTaskWindow, showToast]);
+  const createInitiative = useCallback(async (title: string, front: string) => {
+    let saved: Initiative;
+    try { saved = await saveInitiative({ id: '', title, workspace: workspaceOfFront(front), description: '', source_note: null, revision: 0 } as Initiative); }
+    catch (e) { throw new Error(taskError(e)); }
+    ctx.initiatives = [...ctx.initiatives, saved];
+    patchWorkspace(prev => { const db = prev.databases[TASKS_DB]; if (!db) return prev;
+      return { ...prev, databases: { ...prev.databases, [TASKS_DB]: { ...db, properties: db.properties.map(pr => pr.id === 'p_iniciativa' ? { ...pr, options: [...(pr.options || []), { id: saved.id, name: saved.title, color: 'default' as const }] } : pr) } } }; });
+    return saved;
+  }, [ctx, patchWorkspace]);
+  const openMission = useCallback((id: string) => { setOperationTaskId(null); setOperationMissionId(id); setAiOpen(null); goSection('missoes'); }, [goSection]);
   /** "Virar card": cria a Tarefa com a ação e o critério de sucesso (ou abre a que já existe) e mostra a janela dela. */
   const turnIntoCard = useCallback(async (page: AiPage) => {
     if (!ctx.canEditTasks) throw new Error('Criar cards requer acesso de edição.');
@@ -628,13 +682,12 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
   }, [ctx.canEditTasks, applyTaskChanges, openTaskWindow, showToast]);
 
   /* ---------- páginas por frente (fixas na lateral) e tom do fundo ---------- */
-  const fixedPageIds = useMemo(() => new Set([TASKS_PAGE, ...ctx.taskPages.map(d => d.id)]), [ctx.taskPages]);
+  const fixedPageIds = useMemo(() => new Set(['page_inicio', TASKS_PAGE, ...ctx.taskPages.map(d => d.id)]), [ctx.taskPages]);
   const sidebarSections = useMemo(() => [
-    { title: 'Frentes', defaultExpanded: true, placement: 'top' as const, pageIds: [TASKS_PAGE, ...ctx.taskPages.filter(d => d.section === 'frentes').map(d => d.id)] },
-    { title: 'Desenvolvimento', placement: 'bottom' as const, pageIds: ctx.taskPages.filter(d => d.section === 'dev').map(d => d.id) },
+    { title: 'Frentes', defaultExpanded: true, placement: 'top' as const, pageIds: ctx.taskPages.map(d => d.id) },
   ], [ctx.taskPages]);
   const archiveGuarded = useCallback((pageId: string) => {
-    if (fixedPageIds.has(pageId)) { showToast('Esta página é fixa: ela vem das frentes da Visão Daily.'); return; }
+    if (fixedPageIds.has(pageId)) { showToast('Esta página é fixa. Dá para trocar nome, ícone e capa.'); return; }
     archivePage(pageId);
   }, [archivePage, fixedPageIds, showToast]);
   const [tone, setToneState] = useState<NotionTone>(() => readTone(ctx.me));
@@ -662,6 +715,11 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
     else showToast('Tarefa do link não encontrada neste acesso.');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // O mesmo link vindo de um aviso, com o módulo já aberto.
+  useEffect(() => {
+    const f = () => { const p = new URLSearchParams(window.location.search), id = p.get('task') || p.get('dev_task'); if (id && ctx.tasks.has(id)) openTaskWindow(id); };
+    window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f);
+  }, [ctx.tasks, openTaskWindow]);
 
 
   /* ---------- duplicar página ou tarefa (cópia completa do corpo, com novos ids) ---------- */
@@ -832,7 +890,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
         const db = { ...raw, rows, views, currentViewId };
         return (
           <>
-          <WorkStrip key={viewKey} tasks={[...ctx.tasks.values()]} myName={users.find(u => u.id === ctx.me)?.name || null}
+          <WorkStrip key={`faixa.${viewKey}`} tasks={[...ctx.tasks.values()]} myName={users.find(u => u.id === ctx.me)?.name || null}
             fronts={page?.taskFronts || []} onOpenTask={id => { setPeekPageId(taskRowId(id)); setPeekDatabaseId(TASKS_DB); }} />
           <DatabaseView
             key={viewKey}
@@ -964,7 +1022,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       <Sidebar
         workspace={workspace}
         pageBadges={sidebarBadges}
-        activePageId={aiSection ? '' : activePage.id}
+        activePageId={aiSection || screen ? '' : activePage.id}
         users={users}
         activeUserId={activeUser.id}
         isCollapsed={isSidebarCollapsed}
@@ -973,8 +1031,11 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
         onCreatePage={createPage}
         onArchivePage={archiveGuarded}
         onDuplicatePage={duplicatePage}
+        mainPageIds={MAIN_PAGES}
+        onUpdateIcon={(id, icon) => updatePage(id, { icon })}
         sections={sidebarSections}
         virtualSection={aiSidebar}
+        screens={screens}
         onToggleFavorite={toggleFavorite}
         onSetActiveUser={setActiveUser}
         onOpenSearch={() => setSearchOpen(true)}
@@ -985,14 +1046,22 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
       />
 
       {/* Main Page Workspace */}
-      {aiSection ? (
-        <main className="flex-1 min-w-0 h-full">
+      {screen ? (
+        <main className="nt-pane flex-1 min-w-0 overflow-hidden">
+          {screen === 'meu'
+            ? <MyWork tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} users={users} me={ctx.me} canEdit={ctx.canEditTasks} missions={missions} signals={signals}
+                onAlertCount={setAlertCount} onOpenTask={openTaskWindow} onNewTask={() => addTaskWith({ owner_label: users.find(u => u.id === ctx.me)?.name || null })} onOpenMission={openMission} />
+            : <Roadmap tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} fronts={ctx.fronts} users={users} missions={missions} canEdit={ctx.canEditTasks}
+                onOpenTask={openTaskWindow} onOpenMission={openMission} onAddTask={addTaskWith} onCreateInitiative={createInitiative} />}
+        </main>
+      ) : aiSection ? (
+        <main className="nt-pane flex-1 min-w-0 overflow-hidden">
           <>{isOperationSection(aiSection) ? <AiOperations section={aiSection} focusTaskId={operationTaskId} focusMissionId={operationMissionId} failedSources={aiData.failed} onClearTask={()=>setOperationTaskId(null)} tasks={Array.from(ctx.tasks.values())} pages={aiData.pages} canEdit={ctx.canEditTasks} viewerId={ctx.me} isAdmin={operationAdmin} onSection={setAiSection} onOpenTask={openTaskWindow} onDeliveries={()=>{setAiSection('todas');setAiOpen(null)}} onOpenDelivery={key=>{setAiSection('todas');setAiOpen(key)}}/> : <AiPages section={aiSection} pages={aiData.pages} failed={aiData.failed} cards={aiCards} fronts={ctx.fronts}
             canEdit={ctx.canEditTasks} openKey={aiOpen} onOpen={setAiOpen} onSection={setAiSection} onRetry={loadAi}
             onTurnIntoCard={turnIntoCard} onOpenTask={openTaskWindow} onRequestMission={id=>{setOperationMissionId(null);setOperationTaskId(id||null);setAiOpen(null);setAiSection('missoes');}} onOpenMission={id=>{setOperationTaskId(null);setOperationMissionId(id);setAiOpen(null);setAiSection('missoes');}} />}</>
         </main>
       ) : (
-      <main className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto">
+      <main className="nt-pane flex-1 flex flex-col min-w-0 overflow-y-auto">
         <Topbar
           page={activePage}
           onUpdatePage={(partial) => updatePage(activePage.id, partial)}
@@ -1005,7 +1074,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
           onExportMarkdown={() => downloadPageMarkdown(activePage, workspace, users)}
         />
 
-        <div className={`flex-1 w-full ${widthClass} ${textScaleClass} transition-all duration-150`}>
+        <div className={`flex-1 w-full ${widthClass} ${textScaleClass}`}>
           {/* Page Header (Cover, Icon, Title) */}
           <PageHeader
             page={activePage}
@@ -1087,7 +1156,7 @@ function NotionApp({ initial, ctx, seeded }: { initial: NotionWorkspace; ctx: No
           taskId={taskModalId}
           onClose={() => { setPeekPageId(null); setPeekDatabaseId(null); }}
           onChanged={applyTaskChanges}
-          onOpenAi={id=>{setPeekPageId(null);setPeekDatabaseId(null);setOperationTaskId(id);setOperationMissionId(null);setAiSection('missoes');setAiOpen(null);}}
+          onOpenAi={id=>{setPeekPageId(null);setPeekDatabaseId(null);setOperationTaskId(id);setOperationMissionId(null);goSection('missoes');setAiOpen(null);}}
         />
       )}
       <RowPeekModal

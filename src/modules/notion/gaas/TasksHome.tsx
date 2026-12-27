@@ -8,6 +8,7 @@ import { ChevronRight, EyeOff, Eye } from 'lucide-react';
 import { supabase } from '../../../services/supabaseClient';
 import type { WorkItem } from '../../../components/growth-learning/development/workModel';
 import type { NotionPage } from '../types/notion';
+import { PageIcon } from '../components/ui/PageIcon';
 import type { DailyProjectRef } from './tasksAdapter';
 
 interface Props {
@@ -69,7 +70,7 @@ export function TasksHome({ tasks, projects, pages, creditBasesPage, me, onOpenP
     return (
       <button key={page.id} type="button" onClick={() => onOpenPage(page.id)}
         className="grid gap-2 rounded-[14px] border border-[var(--notion-border)] bg-[var(--notion-card)] p-4 text-left hover:border-cyan-300 hover:bg-cyan-50/30">
-        <span className="flex items-center gap-2 text-base font-bold text-[var(--notion-text)]"><span className="text-lg leading-none">{page.icon}</span>{page.title}</span>
+        <span className="flex items-center gap-2 text-base font-bold text-[var(--notion-text)]"><PageIcon icon={page.icon} size={18} fallback />{page.title}</span>
         <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--notion-text-muted)]">
           <span><b className="mr-1 text-[15px] tabular-nums text-[var(--notion-text)]">{cards.length}</b>{cards.length === 1 ? 'card aberto' : 'cards abertos'}</span>
           {subs.length > 0 && <span><b className="mr-1 text-[15px] tabular-nums text-[var(--notion-text)]">{done}/{subs.length}</b>Sub Tarefas</span>}
@@ -114,9 +115,9 @@ export function TasksHome({ tasks, projects, pages, creditBasesPage, me, onOpenP
       <div className="grid gap-3 md:grid-cols-2">{pages.map(tile)}</div>
       <h3 className="mb-2 mt-6 text-[15px] font-bold text-[var(--notion-text)]">Atalhos</h3>
       <div className="grid gap-2.5 md:grid-cols-3">
-        {creditBasesPage && <button type="button" onClick={() => onOpenPage(creditBasesPage.id)} className="rounded-xl border border-[var(--notion-border)] bg-[var(--notion-card)] px-3.5 py-2.5 text-left text-sm hover:border-cyan-300"><b className="block">{creditBasesPage.icon} {creditBasesPage.title}</b><span className="text-xs text-[var(--notion-text-muted)]">bases, validade e Kanban</span></button>}
-        <button type="button" onClick={onOpenTemplates} className="rounded-xl border border-[var(--notion-border)] bg-[var(--notion-card)] px-3.5 py-2.5 text-left text-sm hover:border-cyan-300"><b className="block">✨ Modelos</b><span className="text-xs text-[var(--notion-text-muted)]">páginas e Tarefas prontas para usar</span></button>
-        <a href="?view=learning&section=vault" className="rounded-xl border border-[var(--notion-border)] bg-[var(--notion-card)] px-3.5 py-2.5 text-left text-sm hover:border-cyan-300"><b className="block">📚 Estratégias da Wiki</b><span className="text-xs text-[var(--notion-text-muted)]">notas que ligam a cards</span></a>
+        {creditBasesPage && <button type="button" onClick={() => onOpenPage(creditBasesPage.id)} className="rounded-xl border border-[var(--notion-border)] bg-[var(--notion-card)] px-3.5 py-2.5 text-left text-sm hover:border-cyan-300"><b className="flex items-center gap-1.5"><PageIcon icon={creditBasesPage.icon} fallback />{creditBasesPage.title}</b><span className="text-xs text-[var(--notion-text-muted)]">bases, validade e Kanban</span></button>}
+        <button type="button" onClick={onOpenTemplates} className="rounded-xl border border-[var(--notion-border)] bg-[var(--notion-card)] px-3.5 py-2.5 text-left text-sm hover:border-cyan-300"><b className="flex items-center gap-1.5"><PageIcon icon="i:template" />Modelos</b><span className="text-xs text-[var(--notion-text-muted)]">páginas e Tarefas prontas para usar</span></button>
+        <a href="?view=learning&section=vault" className="rounded-xl border border-[var(--notion-border)] bg-[var(--notion-card)] px-3.5 py-2.5 text-left text-sm hover:border-cyan-300"><b className="flex items-center gap-1.5"><PageIcon icon="i:book" />Estratégias da Wiki</b><span className="text-xs text-[var(--notion-text-muted)]">notas que ligam a cards</span></a>
       </div>
     </section>
   );

@@ -141,7 +141,9 @@ export interface PageComment { id: string; authorId: string; authorName: string;
 export interface NotionPage {
   id: string;
   title: string;
-  icon?: string; // emoji or icon name
+  icon?: string; // emoji, ícone, letra ou imagem (ver gaas/pageIcons.ts)
+  /** Ícone escolhido por alguém do time: o padrão da tela não mexe mais nele. */
+  iconSet?: boolean;
   cover?: string; // URL or preset id
   coverPosition?: number; // 0 to 100 percentage
   parentId: string | null; // null for top-level root pages

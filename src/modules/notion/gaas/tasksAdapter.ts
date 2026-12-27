@@ -3,6 +3,7 @@
  * (Fila, briefing dos agentes e skills leem essa tabela); o módulo só mostra e edita.
  */
 import { FIELDS, WORK_TYPES, type Initiative, type WorkItem, type Workspace } from '../../../components/growth-learning/development/workModel';
+import { letterIcon } from './pageIcons';
 import { TASK_PRIORITY, TASK_STATUS } from '../../../components/growth-learning/development/developmentService';
 import type { Block, DatabaseProperty, DatabaseRow, DatabaseViewConfig, NotionColor, NotionDatabase, NotionPage, NotionUser, SelectOption } from '../types/notion';
 
@@ -96,14 +97,14 @@ const RETIRED_VIEWS = new Set(['v_sdd']);
 
 /* ---------- páginas da base Tarefas por frente ---------- */
 /** Página de tarefas presa a um grupo de frentes. A Geral (TASKS_PAGE) mostra todas as frentes de negócio, sem o SDD. */
-export interface TaskPageDef { id: string; title: string; icon: string; fronts: string[]; section: 'frentes' | 'dev' }
+export interface TaskPageDef { id: string; title: string; icon: string; fronts: string[]; section: 'frentes' | 'dev'; /** Emoji padrão de antes do quadrado com letra; só some se ninguém escolheu ícone. */ legacyIcon: string }
 export const SDD_PAGE = 'page_tarefas_sdd';
 /** Agrupamento das frentes da Visão Daily em páginas. Aquisição junta Meio de funil (tudo que mira emissão de cartão). */
-const FRONT_GROUPS: Omit<TaskPageDef, 'section'>[] = [
-  { id: 'page_tarefas_aquisicao', title: 'Tarefas | Aquisição', icon: '🚀', fronts: ['aq', 'me'] },
-  { id: 'page_tarefas_rentabilizacao', title: 'Tarefas | Rentabilização', icon: '💰', fronts: ['re'] },
-  { id: 'page_tarefas_seguros', title: 'Tarefas | Seguros', icon: '🛡️', fronts: ['se'] },
-  { id: 'page_tarefas_operacao', title: 'Tarefas | Operação', icon: '⚙️', fronts: ['op'] },
+const FRONT_GROUPS: Omit<TaskPageDef, 'section' | 'legacyIcon'>[] = [
+  { id: 'page_tarefas_aquisicao', title: 'Aquisição', icon: '🚀', fronts: ['aq', 'me'] },
+  { id: 'page_tarefas_rentabilizacao', title: 'Rentabilização', icon: '💰', fronts: ['re'] },
+  { id: 'page_tarefas_seguros', title: 'Seguros', icon: '🛡️', fronts: ['se'] },
+  { id: 'page_tarefas_operacao', title: 'Operação', icon: '⚙️', fronts: ['op'] },
 ];
 /** Páginas de frente a partir das frentes ativas; frente nova sem grupo ganha página própria. O SDD fica por último. */
 export function taskPageDefs(fronts: BusinessFront[]): TaskPageDef[] {
@@ -111,19 +112,29 @@ export function taskPageDefs(fronts: BusinessFront[]): TaskPageDef[] {
   const has = new Set(active.map(f => f.key));
   const grouped = new Set(FRONT_GROUPS.flatMap(g => g.fronts));
   const out: TaskPageDef[] = [];
+  const square = (key: string, title: string) => letterIcon(active.find(f => f.key === key)?.color || '#64748b', title);
   for (const g of FRONT_GROUPS) {
     const keys = g.fronts.filter(k => has.has(k));
-    if (keys.length) out.push({ ...g, fronts: keys, section: 'frentes' });
+    if (keys.length) out.push({ ...g, icon: square(keys[0], g.title), legacyIcon: g.icon, fronts: keys, section: 'frentes' });
   }
-  for (const f of active) if (!grouped.has(f.key)) out.push({ id: `page_tarefas_f_${f.key}`, title: `Tarefas | ${f.name}`, icon: '📌', fronts: [f.key], section: 'frentes' });
-  out.push({ id: SDD_PAGE, title: 'Tarefas | SDD (GaaS)', icon: '🛠️', fronts: [GAAS_FRONT], section: 'dev' });
+  for (const f of active) if (!grouped.has(f.key) && f.key !== GAAS_FRONT) out.push({ id: `page_tarefas_f_${f.key}`, title: f.name, icon: square(f.key, f.name), legacyIcon: '📌', fronts: [f.key], section: 'frentes' });
+  out.push({ id: SDD_PAGE, title: 'Produto GaaS', icon: letterIcon('#0f766e', 'Produto'), legacyIcon: '🛠️', fronts: [GAAS_FRONT], section: 'dev' });
   return out;
+}
+/** Título e ícone que ainda são o padrão antigo passam para o novo; escolha do time (iconSet) nunca é trocada. */
+export function renewDefaults(page: NotionPage, next: { title: string; icon: string }, oldTitles: string[], oldIcon: string): NotionPage {
+  return {
+    ...page,
+    title: oldTitles.includes(page.title) ? next.title : page.title,
+    icon: !page.iconSet && page.icon === oldIcon ? next.icon : page.icon,
+  };
 }
 /** Página gerada; o que o time mudar (título, ícone, capa) fica guardado por cima, mas a ligação com a base não muda. */
 export function taskScopePage(def: TaskPageDef, stored?: NotionPage): NotionPage {
   const now = new Date().toISOString();
   return {
-    createdAt: now, updatedAt: now, blockIds: [], title: def.title, icon: def.icon, ...(stored || {}),
+    createdAt: now, updatedAt: now, blockIds: [], title: def.title, icon: def.icon,
+    ...(stored ? renewDefaults(stored, def, [`Tarefas | ${def.title}`, 'Tarefas | SDD (GaaS)'], def.legacyIcon) : {}),
     id: def.id, parentId: null, databaseId: TASKS_DB, taskFronts: def.fronts, isFullWidth: stored?.isFullWidth ?? true, isArchived: false,
   };
 }

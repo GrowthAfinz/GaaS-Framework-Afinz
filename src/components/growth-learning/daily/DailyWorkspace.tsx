@@ -67,7 +67,7 @@ export function DailyWorkspace() {
   const [ym, setYm] = useState({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) });
   const [selected, setSelected] = useState(today);
   const [byMonth, setByMonth] = useState<Record<string, DailyEntry[]>>({});
-  /** Janela da Tarefa aberta por cima da Daily (a mesma de Tarefas e acompanhamento). */
+  /** Janela da Tarefa aberta por cima da Daily (a mesma de Tarefas e Roadmap). */
   const [taskOpen, setTaskOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get('task'));
   const [b2c, setB2c] = useState<Map<string, B2cDay>>(new Map());
   const [crm, setCrm] = useState<Map<string, CrmCell[]>>(new Map());

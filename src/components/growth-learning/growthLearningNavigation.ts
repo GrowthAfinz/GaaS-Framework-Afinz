@@ -48,6 +48,28 @@ function normalizeSection(raw: string | null): GrowthLearningSection | null {
   return section && SECTION_SET.has(section) ? section as GrowthLearningSection : null;
 }
 
+/** Telas de Tarefas e Roadmap que não são páginas do espaço. Meu trabalho é a sucessora da Fila e usa a seção dela (feed), para os links antigos valerem. */
+export type TaskScreen = 'meu' | 'roadmap';
+export function readTaskScreen(search: string): TaskScreen | null {
+  const params = new URLSearchParams(search);
+  if (params.get('section') === 'feed') return 'meu';
+  return params.get('section') === 'investigations' && params.get('tela') === 'roadmap' ? 'roadmap' : null;
+}
+export function buildTaskScreenSearch(screen: TaskScreen | null, currentSearch: string): string {
+  const params = new URLSearchParams(currentSearch);
+  params.set('view', 'operacao');
+  params.set('section', screen === 'meu' ? 'feed' : 'investigations');
+  if (screen === 'roadmap') params.set('tela', 'roadmap'); else params.delete('tela');
+  // O item aberto na antiga Fila não vale fora de Meu trabalho (em Tarefas ele abriria uma investigação).
+  if (screen !== 'meu') { params.delete('item'); params.delete('attention'); }
+  return `?${params.toString()}`;
+}
+/** Guarda a tela na URL sem criar entrada no histórico nem disparar navegação. */
+export function writeTaskScreen(screen: TaskScreen | null): void {
+  if (typeof window === 'undefined' || readTaskScreen(window.location.search) === screen) return;
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${buildTaskScreenSearch(screen, window.location.search)}${window.location.hash}`);
+}
+
 /** Aba dona da URL quando ela traz uma seção do Loop ou da Operação; null se não traz nenhuma. */
 export function workspaceOfSearch(search: string): GrowthWorkspace | null {
   const section = normalizeSection(new URLSearchParams(search).get('section'));
@@ -102,6 +124,8 @@ export function buildGrowthLearningSearch(
   if(section !== 'vault'){params.delete('wiki_ai');params.delete('ai_objective');}
   // A visão da Estrutura CRM (Board, Consumo, Mapeamento) só vale dentro dela.
   if(section !== 'structure') params.delete('estrutura');
+  // Trocar de aba volta Tarefas e Roadmap para a última página aberta.
+  params.delete('tela');
   params.set('section', section);
   params.delete('item');
   clearContextParams(params);
