@@ -1066,7 +1066,7 @@ function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModulePro
             ? <MyWork tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} users={users} me={ctx.me} canEdit={ctx.canEditTasks} isAdmin={operationAdmin} missions={missions} signals={signals}
                 onCreateTask={fields => addTaskWith({ owner_label: users.find(u => u.id === ctx.me)?.name || null, front_key: ctx.fronts.find(f => !f.archived && /^aquisi/i.test(f.name))?.key, ...fields })}
                 onAlertCount={setAlertCount} onOpportunityCount={setChanceCount} onTaskCreated={showNewTask} onOpenSource={openOpportunitySource} onOpenTask={openTaskWindow} onNewTask={() => addTaskWith({ owner_label: users.find(u => u.id === ctx.me)?.name || null })} onOpenMission={openMission} />
-            : <Roadmap tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} fronts={ctx.fronts} users={users} missions={missions} canEdit={ctx.canEditTasks}
+            : <Roadmap tasks={taskList} projects={ctx.projects} projectsFailed={ctx.projectsFailed} initiatives={ctx.initiatives} fronts={ctx.fronts} users={users} missions={missions} canEdit={ctx.canEditTasks}
                 onOpenTask={openTaskWindow} onOpenMission={openMission} onAddTask={addTaskWith} onCreateInitiative={createInitiative} />}
         </main>
       ) : aiSection ? (

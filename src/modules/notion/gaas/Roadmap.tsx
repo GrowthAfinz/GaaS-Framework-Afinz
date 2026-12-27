@@ -16,7 +16,7 @@ import { loadRoadEntries } from './workData';
 import { DueChip, FrontSquare, PersonAvatar, PriorityMark, ProgressBar, Segmented, StatusGlyph } from './workParts';
 
 interface Props {
-  tasks: WorkItem[]; projects: DailyProjectRef[]; initiatives: Initiative[]; fronts: BusinessFront[]; users: NotionUser[]; missions: Mission[]; canEdit: boolean;
+  tasks: WorkItem[]; projects: DailyProjectRef[]; initiatives: Initiative[]; fronts: BusinessFront[]; users: NotionUser[]; missions: Mission[]; canEdit: boolean; projectsFailed?: boolean;
   onOpenTask: (id: string) => void; onOpenMission: (id: string) => void;
   onAddTask: (fields: Partial<WorkItem>) => void;
   onCreateInitiative: (title: string, front: string) => Promise<Initiative>;
@@ -202,6 +202,7 @@ export function Roadmap(p: Props) {
       </div>
       <div className="nw-split">
         <div className="nw-body">
+          {p.projectsFailed && <p className="nw-need w" role="alert">Os projetos da Visão Daily não carregaram, então faltam linhas aqui. <button type="button" className="nw-b s" onClick={() => window.location.reload()}>Recarregar</button></p>}
           {failed && <p className="nw-need w" role="alert">A Visão Daily não carregou, então períodos e ritmo estão incompletos. <button type="button" className="nw-b s" onClick={load}>Tentar de novo</button></p>}
           {!entries ? <p className="nw-empty" role="status">Carregando registros da Visão Daily…</p> : !groups.length ? <p className="nw-empty">Nada neste recorte.</p> : view === 'tempo' ? timeline : view === 'ritmo' ? rhythm : table}
           {entries && (hiddenCount > 0 || showIdle) && <button type="button" className="nw-b s" style={{ marginTop: 12 }} onClick={() => setShowIdle(v => !v)}>{showIdle ? 'Esconder sem movimento' : `Mostrar ${plural(hiddenCount, 'projeto', 'projetos')} sem movimento`}</button>}
