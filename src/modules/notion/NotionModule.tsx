@@ -21,7 +21,6 @@ import { MyWork } from './gaas/MyWork';
 import { countOpportunities, type Opportunity } from './gaas/opportunityService';
 import { Roadmap } from './gaas/Roadmap';
 import { listMissions, type Mission } from './gaas/aiOperationsService';
-import { listAttention } from '../../components/growth-learning/attention/attentionService';
 import { readTaskScreen, writeTaskScreen, type TaskScreen } from '../../components/growth-learning/growthLearningNavigation';
 import { AiPages } from './gaas/AiPages';
 import { AiOperations } from './gaas/AiOperations';
@@ -608,7 +607,6 @@ function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModulePro
   const [missions, setMissions] = useState<Mission[]>([]);
   useEffect(() => { void listMissions().then(setMissions).catch(() => undefined); }, [screen]);
   const [alertCount, setAlertCount] = useState(0);
-  useEffect(() => { void listAttention().then(l => setAlertCount(l.filter(i => !i.hidden).length)).catch(() => undefined); }, []);
   const [chanceCount, setChanceCount] = useState(0);
   const pending = alertCount + chanceCount + missions.filter(m => m.operator_id === ctx.me && ['decision', 'review', 'queued'].includes(m.status)).length;
   useEffect(() => { onPendingChange?.(pending); }, [pending, onPendingChange]);
@@ -652,7 +650,7 @@ function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModulePro
   const addTaskWith = useCallback((fields: Partial<WorkItem>) => {
     const front = fields.front_key || ctx.fronts.find(f => !f.archived)?.key || GAAS_FRONT;
     const base = newWork(workspaceOfFront(front), 'task');
-    void createTask({ title: 'Nova tarefa', ...fields, front_key: front }, base).then(saved => { applyTaskChanges([saved]); openTaskWindow(saved.id); }).catch(e => showToast(taskError(e)));
+    return createTask({ title: 'Nova tarefa', ...fields, front_key: front }, base).then(saved => { applyTaskChanges([saved]); openTaskWindow(saved.id); return true; }).catch(e => { showToast(taskError(e)); return false; });
   }, [ctx.fronts, applyTaskChanges, openTaskWindow, showToast]);
   const createInitiative = useCallback(async (title: string, front: string) => {
     let saved: Initiative;
@@ -1066,6 +1064,7 @@ function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModulePro
         <main className="nt-pane flex-1 min-w-0 overflow-hidden">
           {screen === 'meu'
             ? <MyWork tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} users={users} me={ctx.me} canEdit={ctx.canEditTasks} isAdmin={operationAdmin} missions={missions} signals={signals}
+                onCreateTask={fields => addTaskWith({ owner_label: users.find(u => u.id === ctx.me)?.name || null, front_key: ctx.fronts.find(f => !f.archived && /^aquisi/i.test(f.name))?.key, ...fields })}
                 onAlertCount={setAlertCount} onOpportunityCount={setChanceCount} onTaskCreated={showNewTask} onOpenSource={openOpportunitySource} onOpenTask={openTaskWindow} onNewTask={() => addTaskWith({ owner_label: users.find(u => u.id === ctx.me)?.name || null })} onOpenMission={openMission} />
             : <Roadmap tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} fronts={ctx.fronts} users={users} missions={missions} canEdit={ctx.canEditTasks}
                 onOpenTask={openTaskWindow} onOpenMission={openMission} onAddTask={addTaskWith} onCreateInitiative={createInitiative} />}

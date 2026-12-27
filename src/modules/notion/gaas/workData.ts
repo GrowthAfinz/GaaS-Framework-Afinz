@@ -63,6 +63,17 @@ export async function loadActivity(tasks: Map<string, WorkItem>, projects: Daily
   };
 }
 
+export interface ActivityGroup { id: string; actorId: string | null; daily: boolean; items: ActivityItem[] }
+/** Junta o que a mesma pessoa fez no mesmo dia, separando Daily de mudança em tarefa. Mantém a ordem do mais novo. */
+export function groupActivity(items: ActivityItem[]): ActivityGroup[] {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }), out = new Map<string, ActivityGroup>();
+  for (const a of items) {
+    const daily = a.day != null, id = [a.actorId, day.format(new Date(a.at)), daily ? 'd' : 't'].join('|'), g = out.get(id);
+    if (g) g.items.push(a); else out.set(id, { id, actorId: a.actorId, daily, items: [a] });
+  }
+  return [...out.values()];
+}
+
 /** "10:42" no dia, "ontem", ou a data. */
 export function whenLabel(at: string, today: string): string {
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(at));
