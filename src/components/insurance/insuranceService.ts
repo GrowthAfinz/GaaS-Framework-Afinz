@@ -159,7 +159,7 @@ async function insuranceEditorialReview(snapshotId?: string) {
   const { data, error } = await supabase.from('growth_loop_items').select('id,revision,evidence')
     .eq('kind', 'data_review').eq('evidence->>snapshot_id', snapshotId).neq('state', 'resolved').limit(1).maybeSingle();
   if (error) throw error;
-  if (!data) throw new Error('Esta versão não tem revisão editorial pendente. Confira o acompanhamento na Fila.');
+  if (!data) throw new Error('Esta versão não tem revisão editorial pendente. Confira o aviso em Meu trabalho.');
   return data;
 }
 export async function prepareInsuranceNote(

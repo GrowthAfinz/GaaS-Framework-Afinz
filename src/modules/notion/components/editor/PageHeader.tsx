@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Smile, Image as ImageIcon, Sparkles, X, Move } from 'lucide-react';
 import { NotionPage } from '../../types/notion';
 import { EmojiPicker } from '../ui/EmojiPicker';
+import { PageIcon } from '../ui/PageIcon';
 import { CoverPicker } from '../ui/CoverPicker';
 
 interface PageHeaderProps {
@@ -71,7 +72,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterT
                   onClick={() => setIsRepositioning(false)}
                   className="px-2 py-0.5 bg-blue-500 rounded text-xs hover:bg-blue-600 font-medium"
                 >
-                  Save
+                  Pronto
                 </button>
               </div>
             </div>
@@ -90,7 +91,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterT
 
       {/* Action Buttons row (Add icon, Add cover) when not already present */}
       <div className="nt-page-inset nt-page-heading px-12 pt-4">
-        <div className="flex items-center gap-3 opacity-0 group-hover/header:opacity-100 transition-opacity mb-2 text-xs text-[var(--notion-text-muted)]">
+        <div className="flex items-center gap-3 opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity nt-page-tools text-xs text-[var(--notion-text-muted)]">
           {!hasIcon && (
             <button
               onClick={() => setShowEmojiPicker(true)}
@@ -120,36 +121,18 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterT
           </div>
         )}
 
-        {/* Icon Picker & Badge */}
-        {hasIcon && (
-          <div className="relative -mt-10 mb-4 inline-block">
-            <button
-              onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-              className="group/icon flex items-center justify-center text-6xl h-20 w-20 rounded-xl bg-[var(--notion-bg)] hover:bg-[var(--notion-hover)] border border-[var(--notion-border)] shadow-sm transition-transform hover:scale-105"
-              title="Trocar ícone"
-            >
-              <span>{page.icon}</span>
-            </button>
-
+        {/* Ícone: ao lado do título nas páginas com base, em cima dele nas de texto */}
+        <div className={page.databaseId ? 'flex items-center gap-2.5' : ''}>
+        {(hasIcon || showEmojiPicker) && (
+          <div className="relative inline-block shrink-0">
+            {hasIcon && <button type="button" onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="nt-page-icon" title="Trocar ícone" aria-label="Trocar ícone">
+              <PageIcon icon={page.icon} size={page.databaseId ? 22 : 38} />
+            </button>}
             {showEmojiPicker && (
               <div className="absolute left-0 top-full z-50">
-                <EmojiPicker
-                  currentIcon={page.icon}
-                  onSelect={(icon) => onUpdate({ icon })}
-                  onClose={() => setShowEmojiPicker(false)}
-                />
+                <EmojiPicker currentIcon={page.icon} title={page.title} onSelect={(icon) => onUpdate({ icon })} onClose={() => setShowEmojiPicker(false)} />
               </div>
             )}
-          </div>
-        )}
-
-        {/* Missing icon trigger popover */}
-        {!hasIcon && showEmojiPicker && (
-          <div className="relative">
-            <EmojiPicker
-              onSelect={(icon) => onUpdate({ icon })}
-              onClose={() => setShowEmojiPicker(false)}
-            />
           </div>
         )}
 
@@ -168,6 +151,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ page, onUpdate, onEnterT
           className="w-full bg-transparent text-4xl font-bold tracking-tight text-[var(--notion-text)] focus:outline-none resize-none placeholder-[var(--notion-text-muted)]/40 leading-tight"
           style={{ height: 'auto' }}
         />
+        </div>
       </div>
     </div>
   );

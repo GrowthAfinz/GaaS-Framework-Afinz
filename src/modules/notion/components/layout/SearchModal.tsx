@@ -148,7 +148,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0 pr-2">
-                  <PageIcon icon={item.page.icon} className="text-base shrink-0 w-5 text-center" />
+                  <PageIcon icon={item.page.icon} fallback />
                   <div className="min-w-0">
                     <div className="text-sm font-medium truncate">
                       {item.page.title || 'Sem título'}

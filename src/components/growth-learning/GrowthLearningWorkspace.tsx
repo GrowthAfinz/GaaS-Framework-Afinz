@@ -44,7 +44,7 @@ const VaultWorkspace = lazy(() =>
 interface GrowthLearningWorkspaceProps {
   periodStart: Date;
   periodEnd: Date;
-  /** Operação (Planejamento) mostra Fila, Visão Daily, Estrutura CRM e Tarefas; o Loop mostra o resto. */
+  /** Operação (Planejamento) mostra Visão Daily, Estrutura CRM e Tarefas e Roadmap; o Loop mostra o resto. */
   workspace?: GrowthWorkspace;
 }
 
@@ -55,8 +55,8 @@ const SECTION_META: Record<
     icon: LucideIcon;
   }
 > = {
-  investigations: { label: "Tarefas e acompanhamento", icon: ListChecks },
-  feed: { label: "Fila", icon: Inbox },
+  investigations: { label: "Tarefas e Roadmap", icon: ListChecks },
+  feed: { label: "Meu trabalho", icon: Inbox },
   "report-live": { label: "Report Live", icon: Presentation },
   bets: { label: "Apostas e Registros", icon: ListChecks },
   outcomes: { label: "Outcomes", icon: CircleGauge },
@@ -67,8 +67,9 @@ const SECTION_META: Record<
   corrections: { label: "Correções e melhorias", icon: MessageSquareWarning },
 };
 
+// A Fila virou Meu trabalho, dentro de Tarefas e Roadmap; os links com section=feed abrem direto nela.
 // Outcomes e Registros entraram na página única de Apostas e Registros; os links antigos continuam caindo nela.
-const SECTIONS = GROWTH_LEARNING_SECTIONS.filter((id) => id !== "outcomes" && id !== "memory").map((id) => ({
+const SECTIONS = GROWTH_LEARNING_SECTIONS.filter((id) => id !== "feed" && id !== "outcomes" && id !== "memory").map((id) => ({
   id,
   ...SECTION_META[id],
 }));
@@ -137,13 +138,16 @@ export const GrowthLearningWorkspace: React.FC<
     return () => window.removeEventListener("popstate", syncSection);
   }, [workspace]);
 
+  /** Meu trabalho mora em Tarefas e Roadmap: mesma aba, mesma moldura. */
+  const inTasks = section === "investigations" || section === "feed";
+  const isCurrent = (id: GrowthLearningSection) => section === id || (id === "investigations" && inTasks);
   const selectSection = (next: GrowthLearningSection) => {
     setSection(next);
     openGrowthLearningSection(next);
   };
 
   const sectionCount = (id: GrowthLearningSection) => {
-    if (id === "feed") return feedCount;
+    if (id === "investigations") return feedCount || null;
     if (id === "bets") return betCount;
     if (id === "outcomes") return outcomeCount;
     if (id === "memory") return memoryCount;
@@ -153,9 +157,9 @@ export const GrowthLearningWorkspace: React.FC<
   };
 
   return (
-    <div className={section === "investigations" || section === "structure" || section === "daily" || LEDGER_SECTIONS.has(section) ? "min-h-[calc(100vh-5rem)] bg-white pb-0" : "min-h-[calc(100vh-5rem)] bg-slate-50/70 px-3 pb-4 sm:px-5"}>
+    <div className={inTasks || section === "structure" || section === "daily" || LEDGER_SECTIONS.has(section) ? "min-h-[calc(100vh-5rem)] bg-white pb-0" : "min-h-[calc(100vh-5rem)] bg-slate-50/70 px-3 pb-4 sm:px-5"}>
       <div
-        className={"learning-workspace mx-auto "+(section === "structure" || section === "daily" || section === "investigations" ? "max-w-none space-y-0" : LEDGER_SECTIONS.has(section) ? "max-w-[1800px] space-y-0" : "max-w-[1800px] space-y-4")}
+        className={"learning-workspace mx-auto "+(section === "structure" || section === "daily" || inTasks ? "max-w-none space-y-0" : LEDGER_SECTIONS.has(section) ? "max-w-[1800px] space-y-0" : "max-w-[1800px] space-y-4")}
       >
         {/* Submenu colado no topo e na barra logo abaixo, separados só por uma linha */}
         <header className="overflow-hidden border-x border-b border-slate-200 bg-white">
@@ -169,13 +173,13 @@ export const GrowthLearningWorkspace: React.FC<
                 key={id}
                 href={`${window.location.pathname}${buildGrowthLearningSearch(id, window.location.search)}`}
                 onClick={onTabLinkClick(() => selectSection(id))}
-                aria-current={section === id ? "page" : undefined}
-                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-bold transition-colors ${section === id ? "border-cyan-500 text-slate-950" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900"}`}
+                aria-current={isCurrent(id) ? "page" : undefined}
+                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-bold transition-colors ${isCurrent(id) ? "border-cyan-500 text-slate-950" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900"}`}
               >
                 <Icon size={15} /> {label}
                 {sectionCount(id) !== null && (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] ${section === id ? "bg-cyan-100 text-cyan-800" : "bg-slate-100 text-slate-600"}`}
+                    className={`rounded-full px-2 py-0.5 text-[10px] ${isCurrent(id) ? "bg-cyan-100 text-cyan-800" : "bg-slate-100 text-slate-600"}`}
                   >
                     {sectionCount(id)}
                   </span>
@@ -185,7 +189,7 @@ export const GrowthLearningWorkspace: React.FC<
           </nav>
         </header>
 
-        {!LEDGER_SECTIONS.has(section) && section !== "vault" && section !== "investigations" && section !== "structure" && section !== "daily" && section !== "corrections" && (
+        {!LEDGER_SECTIONS.has(section) && section !== "vault" && !inTasks && section !== "structure" && section !== "daily" && section !== "corrections" && (
           <div className="!mt-0 flex flex-wrap items-center justify-between gap-3 rounded-b-xl border border-t-0 border-slate-200 bg-white px-4 py-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">
@@ -194,7 +198,6 @@ export const GrowthLearningWorkspace: React.FC<
               <p className="mt-1 text-sm text-slate-500">
                 {
                   {
-                    feed: "Identifique o que precisa de atenção e consulte a evidência antes de agir.",
                     investigations: "Planeje o desenvolvimento do GaaS e acompanhe investigações, entregas e próximas decisões.",
                     bets: "Acompanhe hipóteses, responsáveis, execução e próximos compromissos.",
                     outcomes:
@@ -213,16 +216,16 @@ export const GrowthLearningWorkspace: React.FC<
               onClick={() => {
                 const label = SECTION_META[section].label;
                 const item = readGrowthLearningItem(window.location.search);
-                const types = { feed: "feed_item", "report-live": "report_live", bets: "bet", outcomes: "outcome", memory: "memory" } as const;
+                const types = { "report-live": "report_live", bets: "bet", outcomes: "outcome", memory: "memory" } as const;
                 openFeedback({ surface: section, pageLabel: label, locationLabel: item ? `${label} › item aberto` : label, targetType: item ? types[section as keyof typeof types] : "page", targetId: item || undefined });
               }}
               className="rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs font-semibold text-cyan-800 hover:bg-cyan-100"
             >
               Correção para IA
             </button>
-            {section === "feed" || section === "report-live" ? (
+            {section === "report-live" ? (
               <label className="text-xs text-slate-600">
-                Período {section === "feed" ? "dos eventos" : "solicitado"}
+                Período solicitado
                 <span className="mt-1 flex items-center gap-2">
                   <input
                     aria-label="Início do período"
@@ -251,13 +254,11 @@ export const GrowthLearningWorkspace: React.FC<
             </div>
           </div>
         )}
-        {section === "investigations" ? <NotionPane initialMonth={format(periodEnd,"yyyy-MM")} /> : section === "structure" ? <EstruturaCrm /> : section === "daily" ? <DailyWorkspace /> : section === "feed" ? (
-          <GrowthFeedView
-            periodStart={periodStart}
-            periodEnd={periodEnd}
-            onCountChange={setFeedCount}
-          />
-        ) : LEDGER_SECTIONS.has(section) ? (
+        {inTasks ? <NotionPane initialMonth={format(periodEnd,"yyyy-MM")} isTasks={section === "investigations"} onPendingChange={setFeedCount} signals={
+          <div className="space-y-3">
+            <PeriodFields start={periodStart} end={periodEnd} onChange={setPeriod} />
+            <GrowthFeedView periodStart={periodStart} periodEnd={periodEnd} />
+          </div>} /> : section === "structure" ? <EstruturaCrm /> : section === "daily" ? <DailyWorkspace /> : LEDGER_SECTIONS.has(section) ? (
           <LedgerPane section={section as "bets" | "outcomes" | "memory"} onCount={setBetCount} legacy={{ setOutcomeCount, setMemoryCount }} />
         ) : section === "vault" ? (
           <div className="!mt-0">
@@ -290,14 +291,25 @@ export const GrowthLearningWorkspace: React.FC<
   );
 };
 
-/* Tarefas e acompanhamento: módulo estilo Notion, carregado sob demanda e ocupando a altura livre da tela. */
+/* Tarefas e Roadmap: módulo estilo Notion, carregado sob demanda e ocupando a altura livre da tela. */
 const NotionModule = lazy(() => import("../../modules/notion/NotionModule").then((m) => ({ default: m.NotionModule })));
-function NotionPane({ initialMonth }: { initialMonth: string }) {
+function PeriodFields({ start, end, onChange }: { start: Date; end: Date; onChange: (edge: string, value: string) => void }) {
+  const input = "h-[30px] rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700";
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">Período dos eventos
+      <input aria-label="Início do período" type="date" className={input} value={format(start, "yyyy-MM-dd")} onChange={(e) => onChange("start", e.target.value)} />até
+      <input aria-label="Fim do período" type="date" className={input} value={format(end, "yyyy-MM-dd")} onChange={(e) => onChange("end", e.target.value)} />
+    </div>
+  );
+}
+function NotionPane({ initialMonth, isTasks, signals, onPendingChange }: { initialMonth: string; isTasks: boolean; signals: React.ReactNode; onPendingChange: (n: number) => void }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(640);
   // Investigações CRM continuam na tela antiga (links com ?item= ou ?task_view=investigations caem nela).
-  const legacyUrl = () => { const p = new URLSearchParams(window.location.search); return p.has("item") || p.get("task_view") === "investigations"; };
-  const [legacy, setLegacy] = useState(legacyUrl);
+  const legacyUrl = () => { const p = new URLSearchParams(window.location.search); return p.get("section") !== "feed" && (p.has("item") || p.get("task_view") === "investigations"); };
+  const [legacyOpen, setLegacy] = useState(legacyUrl);
+  // Meu trabalho usa ?item= para os eventos da antiga Fila; ali nunca é investigação.
+  const legacy = isTasks && legacyOpen;
   const backToTasks = () => {
     const p = new URLSearchParams(window.location.search);
     p.delete("task_view"); p.delete("item"); p.delete("task_space");
@@ -312,14 +324,14 @@ function NotionPane({ initialMonth }: { initialMonth: string }) {
   }, [legacy]);
   if (legacy) return (
     <div>
-      <button onClick={backToTasks} className="m-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">← Voltar para Tarefas e acompanhamento</button>
+      <button onClick={backToTasks} className="m-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">← Voltar para Tarefas e Roadmap</button>
       <TasksWorkspace initialMonth={initialMonth} />
     </div>
   );
   return (
-    <div ref={ref} style={{ height }} className="border border-slate-200 border-t-0 bg-white">
-      <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500">Carregando Tarefas e acompanhamento…</div>}>
-        <NotionModule />
+    <div ref={ref} style={{ height }} className="bg-white">
+      <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500">Carregando Tarefas e Roadmap…</div>}>
+        <NotionModule signals={signals} onPendingChange={onPendingChange} />
       </Suspense>
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Palette } from 'lucide-react';
 import { Block, NotionColor } from '../../types/notion';
 import { EmojiPicker } from '../ui/EmojiPicker';
+import { PageIcon } from '../ui/PageIcon';
 
 interface CalloutBlockProps {
   block: Block;
@@ -43,7 +44,7 @@ export const CalloutBlock: React.FC<CalloutBlockProps> = ({
           className="flex items-center justify-center h-7 w-7 text-xl hover:scale-110 rounded transition-transform"
           title="Trocar ícone"
         >
-          {block.icon || '💡'}
+          <PageIcon icon={block.icon || '💡'} size={18} />
         </button>
         {showEmojiPicker && (
           <div className="absolute left-0 top-8 z-50">

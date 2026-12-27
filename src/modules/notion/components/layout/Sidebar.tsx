@@ -1,24 +1,9 @@
 import React, { useState } from 'react';
-import {
-  ChevronRight,
-  ChevronDown,
-  Plus,
-  Search,
-  Settings,
-  Trash2,
-  Copy,
-  Star,
-  FileText,
-  ChevronsLeft,
-  ChevronsRight,
-  UserCheck,
-  Users,
-  MessageSquare,
-  Calendar,
-  Clock,
-  Lock,
-} from 'lucide-react';
+import { ChevronRight, ChevronDown, Plus, Search, Settings, Trash2, Copy, ChevronsLeft, ChevronsRight, UserCheck, LayoutTemplate } from 'lucide-react';
 import { NotionPage, NotionUser, NotionWorkspace } from '../../types/notion';
+import { getLocalViewport, toLocalRect } from '../../../../context/UIScaleContext';
+import { EmojiPicker } from '../ui/EmojiPicker';
+import { PageIcon } from '../ui/PageIcon';
 
 interface SidebarProps {
   workspace: NotionWorkspace;
@@ -40,10 +25,16 @@ interface SidebarProps {
   onOpenTrash: () => void;
   /** Seções fixas do GaaS, iguais para o time (ex.: Frentes). "top" vem antes de Páginas, "bottom" depois. */
   sections?: { title: string; pageIds: string[]; placement: 'top' | 'bottom'; defaultExpanded?: boolean }[];
-  /** Seção com itens que não são páginas do espaço (ex.: Páginas IA, que vêm das tabelas dos agentes). Fica por último, recolhida. */
+  /** Páginas do topo da barra, sem seção (Início e Quadro). */
+  mainPageIds?: string[];
+  /** Troca o ícone de qualquer página direto na barra. */
+  onUpdateIcon?: (pageId: string, icon: string) => void;
   /** Número ao lado da página na barra (ex.: cards abertos de cada página de frente). */
   pageBadges?: Record<string, number>;
-  virtualSection?: { title: string; items: { id: string; icon: string; title: string; count?: number; indent?: boolean }[]; activeId: string | null; onSelect: (id: string) => void };
+  /** Telas fixas entre as páginas do topo: cada uma entra depois da página de mesma posição (Início, Meu trabalho, Quadro, Roadmap). */
+  screens?: { items: { id: string; icon: string; title: string; count?: number }[]; activeId: string | null; onSelect: (id: string) => void };
+  /** Item com telas que não são páginas do espaço (Operação IA). O primeiro item é a tela inicial dela. */
+  virtualSection?: { title: string; icon: string; items: { id: string; icon: string; title: string; count?: number }[]; activeId: string | null; onSelect: (id: string) => void };
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -65,10 +56,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onImportMarkdown,
   onOpenTrash,
   sections = [],
+  mainPageIds = [],
+  onUpdateIcon,
   virtualSection,
+  screens,
   pageBadges,
 }) => {
-  const fixedIds = new Set(sections.flatMap((s) => s.pageIds));
+  const fixedIds = new Set([...mainPageIds, ...sections.flatMap((s) => s.pageIds)]);
   const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -81,9 +75,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const getChildPages = (parentId: string) => {
+    // Página com base: as linhas dela aparecem no quadro, não na barra.
+    const db = workspace.databases[workspace.pages[parentId]?.databaseId || ''];
+    const rowPages = new Set(db?.rows.map((r) => r.pageId));
     return Object.values(workspace.pages).filter(
-      (p) => p.parentId === parentId && !p.isArchived
+      (p) => p.parentId === parentId && !p.isArchived && !rowPages.has(p.id)
     );
+  };
+
+  /** Seletor de ícone aberto pela barra: fixo na tela, para a rolagem da barra não cortar. */
+  const [iconFor, setIconFor] = useState<{ pageId: string; left: number; top: number } | null>(null);
+  const openIcon = (pageId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const r = toLocalRect(e.currentTarget.getBoundingClientRect());
+    setIconFor({ pageId, left: r.left, top: Math.max(8, Math.min(r.bottom, getLocalViewport().height - 380)) });
   };
 
   const renderPageItem = (page: NotionPage, depth: number = 0) => {
@@ -91,104 +96,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const hasChildren = children.length > 0;
     const isExpanded = !!expandedPages[page.id];
     const isActive = page.id === activePageId;
+    const title = page.title || 'Sem título';
+    const act = 'rounded p-0.5 text-[var(--notion-text-muted)] hover:bg-[var(--notion-active)] hover:text-[var(--notion-text)]';
 
     return (
       <div key={page.id} className="select-none">
-        <div
-          onClick={() => onSelectPage(page.id)}
-          style={{ paddingLeft: `${Math.max(6, depth * 14 + 6)}px` }}
-          className={`group flex items-center justify-between pr-2 py-[5px] rounded-md cursor-pointer transition-colors text-[13px] ${
-            isActive
-              ? 'bg-[var(--notion-hover)] text-[var(--notion-text)] font-bold'
-              : 'text-[var(--notion-text)] hover:bg-[var(--notion-hover)]'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            {hasChildren ? (
-              <button
-                onClick={(e) => toggleExpand(page.id, e)}
-                className="p-0.5 rounded hover:bg-[var(--notion-active)] text-[var(--notion-text-muted)]"
-              >
-                <ChevronRight
-                  size={12}
-                  className={`transition-transform duration-100 ${
-                    isExpanded ? 'rotate-90' : ''
-                  }`}
-                />
-              </button>
-            ) : null}
-
-            <span className="w-[18px] shrink-0 text-center text-sm leading-none" aria-hidden="true">{page.icon || '📄'}</span>
-            <span className="truncate">{page.title || 'Sem título'}</span>
-            {pageBadges?.[page.id] != null && <span className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-[var(--notion-text-muted)] group-hover:hidden">{pageBadges[page.id]}</span>}
-          </div>
-
-          {/* Hover actions */}
-          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onCreatePage(page.id);
-                setExpandedPages((prev) => ({ ...prev, [page.id]: true }));
-              }}
-              className="p-0.5 rounded hover:bg-[var(--notion-active)] text-[var(--notion-text-muted)]"
-              title="Nova subpágina"
-            >
-              <Plus size={12} />
+        <div className={`nt-nav group ${isActive ? 'on' : ''}`} style={{ paddingLeft: depth * 14 + 7 }}>
+          <button type="button" title={onUpdateIcon ? 'Trocar ícone' : undefined} aria-label={`Trocar ícone de ${title}`} disabled={!onUpdateIcon} onClick={(e) => openIcon(page.id, e)} className="nt-nav-icon">
+            <PageIcon icon={page.icon} fallback />
+          </button>
+          <button type="button" aria-current={isActive ? 'page' : undefined} onClick={() => onSelectPage(page.id)} className="nt-nav-label" title={title}>{title}</button>
+          {pageBadges?.[page.id] != null && <span className="nt-nav-count group-hover:hidden group-focus-within:hidden">{pageBadges[page.id]}</span>}
+          <span className="nt-nav-acts">
+            <button type="button" onClick={() => { onCreatePage(page.id); setExpandedPages((prev) => ({ ...prev, [page.id]: true })); }} className={act} title="Nova subpágina" aria-label={`Nova subpágina em ${title}`}><Plus size={13} /></button>
+            {onDuplicatePage && !fixedIds.has(page.id) && <button type="button" onClick={() => onDuplicatePage(page.id)} className={act} title="Duplicar" aria-label={`Duplicar ${title}`}><Copy size={13} /></button>}
+            {!fixedIds.has(page.id) && <button type="button" onClick={() => onArchivePage(page.id)} className={`${act} hover:!text-red-700`} title="Mover para a lixeira" aria-label={`Mover ${title} para a lixeira`}><Trash2 size={13} /></button>}
+          </span>
+          {hasChildren && (
+            <button type="button" onClick={(e) => toggleExpand(page.id, e)} aria-expanded={isExpanded} aria-label={`Subpáginas de ${title}`} className={act}>
+              <ChevronRight size={13} className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
             </button>
-            {onDuplicatePage && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onDuplicatePage(page.id); }}
-                className="p-0.5 rounded hover:bg-[var(--notion-active)] text-[var(--notion-text-muted)]"
-                title="Duplicar"
-              >
-                <Copy size={12} />
-              </button>
-            )}
-            {!fixedIds.has(page.id) && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onArchivePage(page.id);
-                }}
-                className="p-0.5 rounded hover:bg-red-500/10 text-red-400"
-                title="Mover para a lixeira"
-              >
-                <Trash2 size={12} />
-              </button>
-            )}
-          </div>
+          )}
         </div>
-
-        {hasChildren && isExpanded && (
-          <div>{children.map((child) => renderPageItem(child, depth + 1))}</div>
-        )}
+        {hasChildren && isExpanded && <div>{children.map((child) => renderPageItem(child, depth + 1))}</div>}
       </div>
     );
   };
 
   const favoritePages = workspace.favoritePageIds
     .map((id) => workspace.pages[id])
-    .filter((p) => p && !p.isArchived);
+    .filter((p) => p && !p.isArchived && !fixedIds.has(p.id));
 
   const rootPages = workspace.rootPageIds
-    .filter((id) => !fixedIds.has(id))
+    .filter((id) => !fixedIds.has(id) && !mainPageIds.includes(id))
     .map((id) => workspace.pages[id])
     .filter((p) => p && !p.isArchived);
 
   const renderSection = (title: string, pages: NotionPage[], defaultExpanded: boolean, action?: React.ReactNode) => {
     const expanded = expandedSections[title] ?? defaultExpanded;
     return (
-      <div key={title}>
-        <div className="mt-3 flex items-center gap-1 px-1 pb-0.5">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpandedSections(prev => ({ ...prev, [title]: !(prev[title] ?? defaultExpanded) }))}
-            className="flex flex-1 items-center gap-1 rounded px-1 py-1 text-left text-[10.5px] font-bold uppercase tracking-[.4px] text-[var(--notion-text-muted)] hover:text-[var(--notion-text)]"
-          >
-            <ChevronRight size={11} className={`transition-transform ${expanded ? 'rotate-90' : ''}`} />
+      <div key={title} className="mt-3.5">
+        <div className="group flex items-center gap-1 pb-0.5 pl-2 pr-1">
+          <button type="button" aria-expanded={expanded} onClick={() => setExpandedSections(prev => ({ ...prev, [title]: !(prev[title] ?? defaultExpanded) }))} className="flex flex-1 items-center gap-1 py-0.5 text-left text-xs font-medium text-[var(--notion-text-muted)] hover:text-[var(--notion-text)]">
             {title}
+            <ChevronRight size={12} aria-hidden="true" className={`transition ${expanded ? 'rotate-90 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : ''}`} />
           </button>
           {action}
         </div>
@@ -202,126 +153,88 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return pages.length ? renderSection(section.title, pages, section.defaultExpanded ?? false) : null;
   };
 
-  const renderVirtualSection = (vs: NonNullable<SidebarProps['virtualSection']>) => {
-    const expanded = expandedSections[vs.title] ?? (vs.title === 'Operação IA');
-    return (
-      <div key={vs.title}>
-        <div className="mt-3 flex items-center gap-1 px-1 pb-0.5">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpandedSections(prev => ({ ...prev, [vs.title]: !(prev[vs.title] ?? false) }))}
-            className="flex flex-1 items-center gap-1 rounded px-1 py-1 text-left text-[10.5px] font-bold uppercase tracking-[.4px] text-[var(--notion-text-muted)] hover:text-[var(--notion-text)]"
-          >
-            <ChevronRight size={11} className={`transition-transform ${expanded ? 'rotate-90' : ''}`} />
-            {vs.title}
-          </button>
-        </div>
-        {expanded && vs.items.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => vs.onSelect(item.id)}
-            aria-current={vs.activeId === item.id ? 'page' : undefined}
-            style={{ paddingLeft: item.indent ? 24 : 6 }}
-            className={`flex w-full items-center gap-2 pr-2 py-[5px] rounded-md text-left text-[13px] transition-colors ${
-              vs.activeId === item.id
-                ? 'bg-[var(--notion-hover)] text-[var(--notion-text)] font-bold'
-                : 'text-[var(--notion-text)] hover:bg-[var(--notion-hover)]'
-            }`}
-          >
-            <span className="w-[18px] shrink-0 text-center text-sm leading-none" aria-hidden="true">{item.icon}</span>
-            <span className="truncate">{item.title}</span>
-            {item.count != null && <span className="ml-auto pl-1 text-[11px] tabular-nums text-[var(--notion-text-muted)]">{item.count}</span>}
-          </button>
-        ))}
+  /** Operação IA: um item só; as telas dela abrem logo abaixo quando ela está em uso. */
+  const renderVirtualSection = (vs: NonNullable<SidebarProps['virtualSection']>) => (
+    <div key={vs.title}>
+      <div className={`nt-nav ${vs.activeId === vs.items[0]?.id ? 'on' : ''}`} style={{ paddingLeft: 7 }}>
+        <span className="nt-nav-icon"><PageIcon icon={vs.icon} /></span>
+        <button type="button" className="nt-nav-label" aria-expanded={!!vs.activeId} onClick={() => vs.onSelect(vs.items[0].id)}>{vs.title}</button>
       </div>
-    );
-  };
+      {vs.activeId && (
+        <div className="nt-nav-sub">
+          {vs.items.slice(1).map(item => (
+            <div key={item.id} className={`nt-nav ${vs.activeId === item.id ? 'on' : ''}`} style={{ paddingLeft: 5 }}>
+              <span className="nt-nav-icon"><PageIcon icon={item.icon} size={14} /></span>
+              <button type="button" className="nt-nav-label" aria-current={vs.activeId === item.id ? 'page' : undefined} onClick={() => vs.onSelect(item.id)}>{item.title}</button>
+              {item.count != null && <span className="nt-nav-count">{item.count}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const mainPages = mainPageIds.map((id) => workspace.pages[id]).filter((p) => p && !p.isArchived);
+
+  const renderScreen = (item: NonNullable<SidebarProps['screens']>['items'][number]) => (
+    <div key={item.id} className={`nt-nav ${screens?.activeId === item.id ? 'on' : ''}`} style={{ paddingLeft: 7 }}>
+      <span className="nt-nav-icon"><PageIcon icon={item.icon} /></span>
+      <button type="button" className="nt-nav-label" aria-current={screens?.activeId === item.id ? 'page' : undefined} onClick={() => screens?.onSelect(item.id)}>{item.title}</button>
+      {item.count ? <span className="nt-nav-count warn" title="Esperando você">{item.count}</span> : null}
+    </div>
+  );
 
   if (isCollapsed) {
+    const rail = [...sections.flatMap(s => s.pageIds.map(id => workspace.pages[id])).filter(p => p && !p.isArchived)];
     return (
-      <div className="fixed left-2 top-2 z-40">
-        <button
-          onClick={onToggleCollapse}
-          className="flex items-center justify-center h-8 w-8 rounded-md bg-[var(--notion-card)] border border-[var(--notion-border)] shadow-md text-[var(--notion-text)] hover:bg-[var(--notion-hover)]"
-          title="Abrir barra lateral"
-        >
-          <ChevronsRight size={16} />
-        </button>
-      </div>
+      <aside className="nt-rail" aria-label="Páginas">
+        <button type="button" onClick={onToggleCollapse} title="Abrir barra lateral" aria-label="Abrir barra lateral"><ChevronsRight size={16} /></button>
+        {mainPages.map((p, n) => { const s = screens?.items[n]; return (
+          <React.Fragment key={p.id}>
+            <button type="button" onClick={() => onSelectPage(p.id)} title={p.title} aria-label={p.title || 'Sem título'} className={p.id === activePageId ? 'on' : ''}><PageIcon icon={p.icon} fallback /></button>
+            {s && <button type="button" onClick={() => screens?.onSelect(s.id)} title={s.title} aria-label={s.title} className={screens?.activeId === s.id ? 'on' : ''}><PageIcon icon={s.icon} /></button>}
+          </React.Fragment>); })}
+        {virtualSection && <button type="button" onClick={() => virtualSection.onSelect(virtualSection.items[0].id)} title={virtualSection.title} aria-label={virtualSection.title} className={virtualSection.activeId ? 'on' : ''}><PageIcon icon={virtualSection.icon} /></button>}
+        {rail.map(p => <button key={p.id} type="button" onClick={() => onSelectPage(p.id)} title={p.title} aria-label={p.title || 'Sem título'} className={p.id === activePageId ? 'on' : ''}><PageIcon icon={p.icon} fallback /></button>)}
+      </aside>
     );
   }
 
   return (
-    <aside className="nt-sidebar-expanded relative flex flex-col h-full w-60 shrink-0 bg-[var(--notion-sidebar-bg)] border-r border-[var(--notion-border)] select-none">
-      <div className="flex items-center gap-1.5 border-b border-[var(--notion-border)] p-2">
-        <button
-          onClick={onOpenSearch}
-          className="flex h-[30px] items-center justify-between min-w-0 flex-1 px-2 rounded-[2px] border border-[var(--notion-border)] bg-[var(--notion-card)] hover:border-[var(--notion-text-muted)] text-[13px] text-[var(--notion-text-muted)] transition-colors"
-        >
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Search size={13} className="shrink-0" />
-            <span className="truncate">Buscar Tarefa ou registro</span>
-          </div>
-          <span className="shrink-0 text-[10.5px] px-1 rounded border border-[var(--notion-border)]">
-            Ctrl K
-          </span>
+    <aside className="nt-sidebar-expanded relative flex flex-col h-full w-[228px] shrink-0 bg-[var(--notion-sidebar-bg)] select-none">
+      <div className="flex items-center gap-1 px-2.5 pb-2 pt-3">
+        <button type="button" onClick={onOpenSearch} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-[var(--notion-border)] bg-[var(--notion-card)] px-2.5 text-[13px] text-[var(--notion-text-muted)] hover:border-slate-300">
+          <Search size={14} className="shrink-0" aria-hidden="true" />
+          <span className="truncate">Buscar</span>
+          <span className="ml-auto shrink-0 text-[11px]">Ctrl K</span>
         </button>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="rounded p-1 text-[var(--notion-text)] hover:bg-[var(--notion-hover)]"
-          title="Recolher barra lateral"
-          aria-label="Recolher barra lateral"
-        >
+        <button type="button" onClick={onToggleCollapse} className="rounded-md p-1.5 text-[var(--notion-text-muted)] hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]" title="Recolher barra lateral" aria-label="Recolher barra lateral">
           <ChevronsLeft size={15} />
         </button>
       </div>
 
-      {/* Atalhos: Início e Modelos (importar .md saiu da barra, 27/11/2026) */}
-      <div className="px-2 pt-2 space-y-0.5">
-        <button
-          onClick={() => onSelectPage(rootPages[0]?.id || '')}
-          className={`flex items-center gap-2 w-full px-1.5 py-[5px] rounded-md text-[13px] text-[var(--notion-text)] hover:bg-[var(--notion-hover)] transition-colors ${activePageId === rootPages[0]?.id ? 'bg-[var(--notion-hover)] font-bold' : ''}`}
-        >
-          <span className="w-[18px] text-center text-sm leading-none" aria-hidden="true">🏠</span>
-          <span>Início</span>
-        </button>
-        <button
-          onClick={onOpenTemplates}
-          className="flex items-center gap-2 w-full px-1.5 py-[5px] rounded-md text-[13px] text-[var(--notion-text)] hover:bg-[var(--notion-hover)] transition-colors"
-        >
-          <span className="w-[18px] text-center text-sm leading-none" aria-hidden="true">✨</span>
-          <span>Modelos</span>
-        </button>
-      </div>
-
-
-      <div className="flex-1 overflow-y-auto px-2 pb-3">
-        {renderSection('Favoritos', favoritePages, true)}
+      <nav aria-label="Tarefas e Roadmap" className="flex-1 overflow-y-auto px-2.5 pb-3">
+        {mainPages.map((page, n) => <React.Fragment key={page.id}>{renderPageItem(page)}{screens?.items[n] && renderScreen(screens.items[n])}</React.Fragment>)}
+        {screens?.items.slice(mainPages.length).map(renderScreen)}
+        {virtualSection && renderVirtualSection(virtualSection)}
+        {favoritePages.length > 0 && renderSection('Favoritos', favoritePages, true)}
         {sections.filter(section => section.placement === 'top').map(renderFixedSection)}
-        {renderSection('Páginas', rootPages, false, (
-          <button
-            type="button"
-            onClick={() => {
-              onCreatePage(null);
-              setExpandedSections(prev => ({ ...prev, Páginas: true }));
-            }}
-            className="mr-1 rounded p-1 text-[var(--notion-text)] hover:bg-[var(--notion-hover)]"
-            title="Nova página"
-            aria-label="Nova página"
-          >
-            <Plus size={13} />
-          </button>
+        {renderSection('Páginas', rootPages, true, (
+          <span className="flex">
+            <button type="button" onClick={onOpenTemplates} className="rounded p-1 text-[var(--notion-text-muted)] hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]" title="Modelos" aria-label="Modelos de página"><LayoutTemplate size={13} /></button>
+            <button type="button" onClick={() => { onCreatePage(null); setExpandedSections(prev => ({ ...prev, Páginas: true })); }} className="rounded p-1 text-[var(--notion-text-muted)] hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]" title="Nova página" aria-label="Nova página"><Plus size={13} /></button>
+          </span>
         ))}
         {sections.filter(section => section.placement === 'bottom').map(renderFixedSection)}
-        {/* Páginas IA fica por último e começa recolhida (pedido de 27/11/2026). */}
-        {virtualSection && renderVirtualSection(virtualSection)}
-      </div>
+      </nav>
+      {iconFor && onUpdateIcon && workspace.pages[iconFor.pageId] && (
+        <div className="fixed z-[70]" style={{ left: iconFor.left, top: iconFor.top }}>
+          <EmojiPicker currentIcon={workspace.pages[iconFor.pageId].icon} title={workspace.pages[iconFor.pageId].title} onSelect={(icon) => onUpdateIcon(iconFor.pageId, icon)} onClose={() => setIconFor(null)} />
+        </div>
+      )}
 
       {/* 4. Bottom Footer: Active User & Settings */}
-      <div className="p-2 border-t border-[var(--notion-border)] relative">
+      <div className="relative px-2.5 pb-3 pt-1">
         <div className="flex items-center justify-between">
           <button
             onClick={() => setShowUserMenu(!showUserMenu)}
@@ -362,7 +275,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {showUserMenu && (
           <div className="absolute left-2 bottom-12 z-50 w-56 rounded-lg border border-[var(--notion-border)] bg-[var(--notion-card)] p-1.5 shadow-2xl backdrop-blur-md">
             <div className="px-2 py-1 text-[10px] font-semibold text-[var(--notion-text-muted)] uppercase tracking-wider">
-              Switch Member Profile
+              Pessoa
             </div>
             {users.map((u) => (
               <button

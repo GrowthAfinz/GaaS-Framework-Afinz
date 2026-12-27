@@ -1,6 +1,6 @@
 # Operação IA: contrato de integração assíncrona
 
-A seção Operação IA do módulo Tarefas e acompanhamento usa a tarefa existente como origem de cada missão. Páginas IA continua sendo a projeção das entregas existentes. Apostas e Registros e Wiki continuam nas respectivas superfícies.
+A seção Operação IA do módulo Tarefas e Roadmap usa a tarefa existente como origem de cada missão. Páginas IA continua sendo a projeção das entregas existentes. Apostas e Registros e Wiki continuam nas respectivas superfícies.
 
 ## Executor Codex ou Claude Code
 

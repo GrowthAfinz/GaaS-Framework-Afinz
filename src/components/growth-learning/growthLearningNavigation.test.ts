@@ -16,6 +16,8 @@ import {
   readGrowthBetSourceContextFromBeliefSnapshot,
   OPERATION_SECTIONS,
   workspaceOfSearch,
+  readTaskScreen,
+  buildTaskScreenSearch,
 } from './growthLearningNavigation';
 
 describe('growth learning navigation contract', () => {
@@ -47,6 +49,18 @@ describe('growth learning navigation contract', () => {
     expect(workspaceOfSearch('?view=learning&section=structure')).toBe('operacao');
     expect(workspaceOfSearch('?view=learning&section=records')).toBe('learning');
     expect(workspaceOfSearch('?view=launch')).toBeNull();
+  });
+  it('leva os links da antiga Fila para Meu trabalho e guarda o Roadmap na URL', () => {
+    expect(readTaskScreen('?view=learning&section=feed&item=event-1')).toBe('meu');
+    expect(readTaskScreen('?view=operacao&section=investigations')).toBeNull();
+    expect(readTaskScreen('?view=operacao&section=daily&tela=roadmap')).toBeNull();
+    const road = buildTaskScreenSearch('roadmap', '?view=operacao&section=feed&item=event-1&bu=B2C');
+    expect(readTaskScreen(road)).toBe('roadmap');
+    expect(new URLSearchParams(road).has('item')).toBe(false);
+    expect(new URLSearchParams(road).get('bu')).toBe('B2C');
+    expect(readTaskScreen(buildTaskScreenSearch(null, road))).toBeNull();
+    expect(readTaskScreen(buildGrowthLearningSearch('investigations', road))).toBeNull();
+    expect(readTaskScreen(buildGrowthLearningItemSearch('event-1', road))).toBe('meu');
   });
   it('builds Operação links with their own view', () => {
     expect(new URLSearchParams(buildGrowthLearningSearch('daily', '?view=learning&section=vault')).get('view')).toBe('operacao');

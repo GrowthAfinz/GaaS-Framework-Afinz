@@ -10,12 +10,12 @@ export type AiSection = 'todas' | 'analises' | 'investigacoes' | 'insights_crm' 
 export type AiStatus = 'revisar' | 'valida' | 'vencida';
 
 export const AI_SECTIONS: { id: AiSection; icon: string; title: string; kinds: AiKind[] }[] = [
-  { id: 'todas', icon: '🤖', title: 'Entregas IA', kinds: ['insight_crm', 'insight_midia', 'investigacao', 'proposta'] },
-  { id: 'analises', icon: '📊', title: 'Análises', kinds: [] },
-  { id: 'investigacoes', icon: '🔎', title: 'Investigações', kinds: ['investigacao'] },
-  { id: 'insights_crm', icon: '💡', title: 'Insights CRM', kinds: ['insight_crm'] },
-  { id: 'insights_midia', icon: '📣', title: 'Insights de mídia', kinds: ['insight_midia'] },
-  { id: 'planos', icon: '🧭', title: 'Planos e pautas', kinds: ['proposta'] },
+  { id: 'todas', icon: 'i:inbox', title: 'Entregas IA', kinds: ['insight_crm', 'insight_midia', 'investigacao', 'proposta'] },
+  { id: 'analises', icon: 'i:bars', title: 'Análises', kinds: [] },
+  { id: 'investigacoes', icon: 'i:search', title: 'Investigações', kinds: ['investigacao'] },
+  { id: 'insights_crm', icon: 'i:bulb', title: 'Insights CRM', kinds: ['insight_crm'] },
+  { id: 'insights_midia', icon: 'i:megaphone', title: 'Insights de mídia', kinds: ['insight_midia'] },
+  { id: 'planos', icon: 'i:compass', title: 'Planos e pautas', kinds: ['proposta'] },
 ];
 
 export const KIND_LABEL: Record<AiKind, string> = { insight_crm: 'Insight CRM', insight_midia: 'Insight de mídia', investigacao: 'Investigação', proposta: 'Proposta' };

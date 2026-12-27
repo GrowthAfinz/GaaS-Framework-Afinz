@@ -106,7 +106,7 @@ export const GrowthBetsView: React.FC<GrowthBetsViewProps> = ({ onCountChange })
     [summary.noOwner ? 'está sem responsável' : '', summary.overdue ? 'passou do prazo de execução' : ''].filter(Boolean),
     [summary.noOwner ? (summary.noOwner === 1 ? 'uma está sem responsável' : `${summary.noOwner} estão sem responsável`) : '', summary.overdue ? (summary.overdue === 1 ? 'uma passou do prazo de execução' : `${summary.overdue} passaram do prazo de execução`) : ''].filter(Boolean));
   const summaryText = loading || error ? undefined : summary.active === 0
-    ? 'Aceite uma recomendação elegível na Fila ou abra uma aposta a partir de um relatório. Nenhuma aposta é criada automaticamente.'
+    ? 'Aceite uma recomendação elegível em Meu trabalho ou abra uma aposta a partir de um relatório. Nenhuma aposta é criada automaticamente.'
     : sentence
       ? `${sentence} Abra a aposta para definir o responsável e registrar o andamento.`
       : 'Todas têm responsável e estão dentro do prazo de execução.';
@@ -138,7 +138,7 @@ export const GrowthBetsView: React.FC<GrowthBetsViewProps> = ({ onCountChange })
             { id: 'all', label: 'Todas', count: bets.length },
           ] },
         ]}
-        indexNote="A aposta nasce de uma recomendação aceita na Fila ou de um relatório. O resultado é verificado em Outcomes."
+        indexNote="A aposta nasce de uma recomendação aceita em Meu trabalho ou de um relatório. O resultado é verificado em Outcomes."
         onFeedback={() => { const item = readGrowthLearningItem(window.location.search); openFeedback({ surface: 'bets', pageLabel: 'Apostas', locationLabel: item ? 'Apostas › item aberto' : 'Apostas', targetType: item ? 'bet' : 'page', targetId: item || undefined }); }}
         footer={!loading && !error ? `${filtered.length} de ${plural(bets.length, 'aposta', 'apostas')} nesta leitura.` : undefined}
       >

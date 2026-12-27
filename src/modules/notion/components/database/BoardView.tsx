@@ -128,6 +128,12 @@ export const BoardView: React.FC<BoardViewProps> = ({
   const shown = columns.filter((col) => !hiddenValues.includes(col.key === '__vazio__' ? '__vazio__' : col.value) && (!hideEmpty || rowsOf(col).length > 0));
 
   const widthOf = (key: string) => layout.widths[key] ?? (creditBases ? 224 : 248);
+  /** Largura que a pessoa escolheu vale sempre; sem escolha, as colunas dividem a tela e a vazia recolhida fica estreita. */
+  const laneStyle = (key: string, collapsed: boolean): React.CSSProperties => {
+    if (creditBases || layout.widths[key]) return { width: widthOf(key), flex: `0 0 ${widthOf(key)}px` };
+    const min = collapsed ? 184 : 196;
+    return { width: 'auto', minWidth: min, flex: `${collapsed ? 0 : 1} 0 ${min}px` };
+  };
   const titleKey = database.properties.find(prop => prop.type === 'title')?.id ?? 'prop_title';
   const status = database.properties.find(prop => prop.id === 'p_status');
   const deadline = database.properties.find(prop => prop.id === 'p_prazo');
@@ -171,7 +177,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
         return (
           <div
             key={col.key}
-            style={layoutKey ? { width: widthOf(col.key), flex: `0 0 ${widthOf(col.key)}px` } : undefined}
+            style={layoutKey ? laneStyle(col.key, collapsed) : undefined}
             onDragOver={(e) => handleDragOver(e, col.key)}
             onDragLeave={() => setOverCol(null)}
             onDrop={(e) => handleDrop(e, col)}

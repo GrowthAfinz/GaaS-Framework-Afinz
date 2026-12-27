@@ -14,12 +14,10 @@ import { GrowthSignalDecisionDialog } from '../bets/GrowthSignalDecisionDialog';
 import { fetchGrowthSignalDecisions } from '../bets/growthBetService';
 import { GrowthSignalDecision } from '../bets/growthBet.types';
 import { GrowthObservationStatus } from './GrowthObservationStatus';
-import { LoopAttention } from '../attention/LoopAttention';
 
 interface GrowthFeedViewProps {
   periodStart: Date;
   periodEnd: Date;
-  onCountChange?: (count: number) => void;
 }
 
 const selectClass = 'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 shadow-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100';
@@ -30,7 +28,7 @@ function updateFiltersInUrl(filters: GrowthFeedFilters) {
   window.history.replaceState(window.history.state, '', nextUrl);
 }
 
-export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, periodEnd, onCountChange }) => {
+export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, periodEnd }) => {
   const [events, setEvents] = useState<GrowthFeedEvent[]>([]);
   const [filters, setFilters] = useState<GrowthFeedFilters>(() => readGrowthFeedFilters(window.location.search));
   const [selected, setSelected] = useState<GrowthFeedEvent | null>(null);
@@ -58,7 +56,7 @@ export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, per
     } finally {
       setLoading(false);
     }
-  }, [onCountChange, periodEnd, periodStart]);
+  }, [periodEnd, periodStart]);
 
   useEffect(() => {
     void load();
@@ -175,9 +173,6 @@ export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, per
 
   return (
     <section className="space-y-3">
-      <LoopAttention onCountChange={onCountChange} />
-      <details open={Boolean(readGrowthLearningItem(window.location.search))} className="space-y-3 rounded-xl border border-slate-200 p-3">
-      <summary className="cursor-pointer text-sm font-semibold text-slate-600">Eventos e candidatas do período selecionado</summary>
       {['all','crm_acquisition'].includes(filters.front) && <div className="rounded-xl border bg-white p-4"><strong className="text-sm">Da evidência à decisão</strong><p className="my-2 text-sm text-slate-600">Crie uma tarefa ou consulte análises produzidas pelos agentes conectados.</p><button className="text-sm font-semibold text-cyan-800 underline" onClick={()=>openInvestigationsSection('investigations')}>Abrir tarefas CRM</button></div>}
       {['all','crm_acquisition'].includes(filters.front) && <GrowthObservationStatus period={format(periodEnd,'yyyy-MM')} />}
       <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
@@ -186,7 +181,7 @@ export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, per
             <Inbox size={15} /> O que precisa de atenção
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            {format(periodStart, 'dd MMM', { locale: ptBR })} — {format(periodEnd, 'dd MMM yyyy', { locale: ptBR })} · {visibleGroups.length} de {groups.length} sinais agrupados
+            {format(periodStart, 'dd MMM', { locale: ptBR })} a {format(periodEnd, 'dd MMM yyyy', { locale: ptBR })} · {visibleGroups.length} de {groups.length} sinais agrupados
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -265,7 +260,7 @@ export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, per
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         <span className="mr-1 text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Decisão</span>
         {([
-          ['all', 'Toda a fila', groups.length, 'border-slate-200 bg-white text-slate-700'],
+          ['all', 'Todos', groups.length, 'border-slate-200 bg-white text-slate-700'],
           ['act', 'Agir hoje', bucketCounts.act, 'border-rose-200 bg-rose-50 text-rose-700'],
           ['watch', 'Acompanhar', bucketCounts.watch, 'border-amber-200 bg-amber-50 text-amber-700'],
           ['investigate', 'Investigar', bucketCounts.investigate, 'border-cyan-200 bg-cyan-50 text-cyan-700'],
@@ -298,7 +293,7 @@ export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, per
         <div className="grid min-h-[340px] place-items-center rounded-2xl border border-rose-200 bg-rose-50 px-6 text-center">
           <div>
             <AlertCircle size={30} className="mx-auto text-rose-600" />
-            <h3 className="mt-3 font-black text-rose-900">A fila não pôde ser carregada</h3>
+            <h3 className="mt-3 font-black text-rose-900">Os sinais não puderam ser carregados</h3>
             <p className="mt-2 max-w-xl text-sm text-rose-800">{error}</p>
             <button type="button" onClick={() => void load()} className="mx-auto mt-4 inline-flex items-center gap-2 rounded-xl bg-rose-900 px-4 py-2 text-xs font-bold text-white">
               <RefreshCw size={14} /> Tentar novamente
@@ -350,7 +345,6 @@ export const GrowthFeedView: React.FC<GrowthFeedViewProps> = ({ periodStart, per
         </div>
       )}
 
-      </details>
       {provenanceEvent && <GrowthFeedDrawer event={provenanceEvent} decision={decisions.get(provenanceEvent.subject_id)} onClose={() => setProvenanceEvent(null)} onPrimaryAction={primaryAction} />}
       {decisionEvent && (
         <GrowthSignalDecisionDialog

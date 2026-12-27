@@ -4,7 +4,7 @@ import { loadWorkspace, saveWork } from '../../../components/growth-learning/dev
 import { subtaskProgress, type Initiative, type WorkItem } from '../../../components/growth-learning/development/workModel';
 import type { Block, DatabaseRow, NotionColor, NotionDatabase, NotionPage, NotionUser, NotionWorkspace } from '../types/notion';
 import { withPartnerOptions } from './creditBases';
-import { TASKS_DB, TASKS_PAGE, type TaskPageDef, taskPageDefs, taskScopePage, type BusinessFront, type BoardCampaignRef, type DailyProjectRef, type PartnerRef, notionColor, extraProps, storedExtra, rowPatch, systemProperties, taskBlocks, taskIdOfRow, taskPage, taskRowId, taskToRow, tasksDatabase } from './tasksAdapter';
+import { renewDefaults, TASKS_DB, TASKS_PAGE, type TaskPageDef, taskPageDefs, taskScopePage, type BusinessFront, type BoardCampaignRef, type DailyProjectRef, type PartnerRef, notionColor, extraProps, storedExtra, rowPatch, systemProperties, taskBlocks, taskIdOfRow, taskPage, taskRowId, taskToRow, tasksDatabase } from './tasksAdapter';
 
 export interface NotionContext {
   me: string | null; canEditTasks: boolean; tasks: Map<string, WorkItem>; initiatives: Initiative[]; fronts: BusinessFront[]; projects: DailyProjectRef[];
@@ -23,19 +23,23 @@ export const saveLocalPrefs = (me: string | null, ws: NotionWorkspace) => {
   try { localStorage.setItem(favKey(me), JSON.stringify(ws.favoritePageIds)); localStorage.setItem(activeKey(me), JSON.stringify(ws.activePageId)); } catch { /* preferência local */ }
 };
 
+const LEGACY_BOARD_TITLES = ['Testes e Tarefas', 'Tarefas e atividades', 'Tarefas e acompanhamento', 'Tarefas | Geral'];
+const LEGACY_HOME_TEXT = 'Na seção Frentes da barra lateral, "Tarefas | Geral" mostra todas as frentes de CRM e cada frente tem sua página. Troque de visão: por status, por frente, por projeto, calendário e tabela. O desenvolvimento do GaaS fica em "Tarefas | SDD (GaaS)".';
+const HOME_TEXT = 'O Quadro mostra todas as frentes de CRM e cada frente tem sua página na barra lateral. Troque de visão: por status, por frente, por projeto, calendário e tabela. O desenvolvimento do GaaS fica em "Produto GaaS".';
+
 function seedPages(): { pages: NotionPage[]; blocks: Block[] } {
   const now = new Date().toISOString();
   const blocks: Block[] = [
     { id: 'blk_inicio_1', type: 'callout', icon: '👋', backgroundColor: 'blue', content: 'Este é o espaço do time no GaaS, no formato do Notion. Tarefas, specs, investigações e experimentos ficam na base Tarefas; cada linha abre como página.' },
     { id: 'blk_inicio_2', type: 'heading_2', content: 'Como usar' },
-    { id: 'blk_inicio_3', type: 'bulleted_list_item', content: 'Na seção Frentes da barra lateral, "Tarefas | Geral" mostra todas as frentes de CRM e cada frente tem sua página. Troque de visão: por status, por frente, por projeto, calendário e tabela. O desenvolvimento do GaaS fica em "Tarefas | SDD (GaaS)".' },
+    { id: 'blk_inicio_3', type: 'bulleted_list_item', content: HOME_TEXT },
     { id: 'blk_inicio_4', type: 'bulleted_list_item', content: 'Clique numa tarefa para abrir a página dela; escreva no corpo com "/" para inserir blocos.' },
     { id: 'blk_inicio_5', type: 'bulleted_list_item', content: 'Conhecimento continua na Wiki: aqui ficam o trabalho e o registro de execução.' },
   ];
   return {
     pages: [
       { id: 'page_inicio', title: 'Início', icon: '🏠', parentId: null, createdAt: now, updatedAt: now, blockIds: blocks.map(b => b.id) },
-      { id: TASKS_PAGE, title: 'Tarefas e acompanhamento', icon: '✅', parentId: null, createdAt: now, updatedAt: now, blockIds: [], databaseId: TASKS_DB, isFullWidth: true },
+      { id: TASKS_PAGE, title: 'Quadro', icon: 'i:board', parentId: null, createdAt: now, updatedAt: now, blockIds: [], databaseId: TASKS_DB, isFullWidth: true },
     ],
     blocks,
   };
@@ -66,8 +70,13 @@ export async function loadNotion(me: string | null): Promise<Loaded> {
   const blockMap: Record<string, Block> = {};
   if (seeded) { const s = seedPages(); s.pages.forEach(p => { pageMap[p.id] = p; }); s.blocks.forEach(b => { blockMap[b.id] = b; }); }
   for (const r of pages.data || []) pageMap[r.id] = r.data as NotionPage;
-  if (['Testes e Tarefas', 'Tarefas e atividades'].includes(pageMap[TASKS_PAGE]?.title || '')) pageMap[TASKS_PAGE] = { ...pageMap[TASKS_PAGE], title: 'Tarefas e acompanhamento' };
+  if (pageMap[TASKS_PAGE]) pageMap[TASKS_PAGE] = renewDefaults(pageMap[TASKS_PAGE], { title: 'Quadro', icon: 'i:board' }, LEGACY_BOARD_TITLES, '✅');
+  // O Início sempre existe: se saiu do banco ou foi para a lixeira por engano, volta (o conteúdo escrito é preservado).
+  if (!pageMap.page_inicio) pageMap.page_inicio = { ...seedPages().pages[0], blockIds: [] };
+  else if (pageMap.page_inicio.isArchived) pageMap.page_inicio = { ...pageMap.page_inicio, isArchived: false };
   for (const r of blocks.data || []) blockMap[r.id] = r.data as Block;
+  // Texto de apresentação que ninguém editou acompanha os nomes novos da tela.
+  if (blockMap.blk_inicio_3?.content === LEGACY_HOME_TEXT) blockMap.blk_inicio_3 = { ...blockMap.blk_inicio_3, content: HOME_TEXT };
 
   // Base Tarefas: linhas vindas das tarefas; páginas e blocos guardados por cima dos gerados.
   const storedTasksDb = (dbs.data || []).find(d => d.id === TASKS_DB)?.data as Partial<NotionDatabase> | undefined;
@@ -97,9 +106,9 @@ export async function loadNotion(me: string | null): Promise<Loaded> {
 
   const roots = Object.values(pageMap).filter(p => !p.parentId && !p.isArchived && !fixed.has(p.id)).map(p => p.id);
   const rootPageIds = [...(wsMeta?.rootPageIds || ['page_inicio', TASKS_PAGE]).filter(id => roots.includes(id)), ...roots.filter(id => !(wsMeta?.rootPageIds || ['page_inicio', TASKS_PAGE]).includes(id))];
-  const active = readLocal<string>(activeKey(me), TASKS_PAGE);
+  const active = readLocal<string>(activeKey(me), 'page_inicio');
   const workspace: NotionWorkspace = {
-    id: 'gaas', name: 'GaaS · Tarefas e acompanhamento', icon: '✅', users, activeUserId: me && users.some(u => u.id === me) ? me : users[0]?.id || 'gaas-user',
+    id: 'gaas', name: 'GaaS · Tarefas e Roadmap', icon: '✅', users, activeUserId: me && users.some(u => u.id === me) ? me : users[0]?.id || 'gaas-user',
     pages: pageMap, blocks: blockMap, databases, rootPageIds,
     trashPageIds: Object.values(pageMap).filter(p => p.isArchived).map(p => p.id),
     favoritePageIds: readLocal<string[]>(favKey(me), [TASKS_PAGE]).filter(id => pageMap[id]),

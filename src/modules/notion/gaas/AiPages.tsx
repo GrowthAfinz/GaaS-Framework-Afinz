@@ -7,6 +7,7 @@ import { MissionDeliveries } from './MissionDeliveries';
 import { AlertTriangle, ChevronRight, LayoutGrid, ListPlus, Search, Table2 } from 'lucide-react';
 import { CHIP_COLORS } from '../components/database/viewEngine';
 import type { NotionColor } from '../types/notion';
+import { PageIcon } from '../components/ui/PageIcon';
 import {
   AI_SECTIONS, KIND_ICON, KIND_LABEL, STATUS_LABEL, agentCounts, filterPages, fmtDay, frontName, statusOf,
   type AiCardLink, type AiKind, type AiPage, type AiSection, type AiStatus,
@@ -85,7 +86,7 @@ export function AiPages(props: AiPagesProps) {
   return (
     <div className="nt-root h-full w-full overflow-y-auto bg-[var(--notion-bg)] text-[var(--notion-text)]">
       <div className="mx-auto max-w-[1500px] px-6 pb-16 pt-8 sm:px-12">
-        <div className="text-4xl" aria-hidden="true">{meta.icon}</div>
+        <PageIcon icon={meta.icon} size={30} />
         <h1 className="mt-2 text-3xl font-bold tracking-tight">{meta.title}</h1>
         {section === 'todas'
           ? <p className="mt-1 text-sm text-[var(--notion-text-muted)]">Respostas dos agentes em formato de página: quem fez, com que fonte e até quando vale.</p>
@@ -251,8 +252,8 @@ function AiPageView({ page: p, card, fronts, canEdit, onOpen, onTurnIntoCard, on
       <article className="mx-auto max-w-[860px] px-6 pb-16 pt-6 sm:px-10">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--notion-text-muted)]">
           <nav aria-label="Caminho" className="flex min-w-0 items-center gap-1">
-            <button type="button" onClick={() => { onSection('todas'); onOpen(null); }} className="rounded px-1 hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]">🤖 Entregas IA</button>
-            {sectionOf && <><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => { onSection(sectionOf.id); onOpen(null); }} className="rounded px-1 hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]">{sectionOf.icon} {sectionOf.title}</button></>}
+            <button type="button" onClick={() => { onSection('todas'); onOpen(null); }} className="rounded px-1 hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]">Entregas IA</button>
+            {sectionOf && <><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => { onSection(sectionOf.id); onOpen(null); }} className="rounded px-1 hover:bg-[var(--notion-hover)] hover:text-[var(--notion-text)]">{sectionOf.title}</button></>}
           </nav>
           <span className="flex-1" />
           {onRequestMission&&card?<button type="button" onClick={()=>onRequestMission?.(card.id)} className="rounded-md border border-cyan-300 px-2.5 py-1 text-xs font-semibold text-cyan-800">Missões do card</button>:<Soon>Pedir nova versão</Soon>}
