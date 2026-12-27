@@ -8,6 +8,8 @@ import { renewDefaults, TASKS_DB, TASKS_PAGE, type TaskPageDef, taskPageDefs, ta
 
 export interface NotionContext {
   me: string | null; canEditTasks: boolean; tasks: Map<string, WorkItem>; initiatives: Initiative[]; fronts: BusinessFront[]; projects: DailyProjectRef[];
+  /** A leitura dos projetos da Daily falhou: a lista vazia não quer dizer que não há projeto. */
+  projectsFailed: boolean;
   /** Páginas da base Tarefas presas a frentes (geradas das frentes da Visão Daily, fixas na lateral). */
   taskPages: TaskPageDef[];
   /** BU/parceiro da Visão Daily (daily_partners), com a chave e o hex de origem. */
@@ -51,7 +53,8 @@ export async function loadNotion(me: string | null): Promise<Loaded> {
     supabase.from('nt_databases').select('id,data'), supabase.from('nt_rows').select('id,database_id,data'),
     supabase.from('nt_meta').select('key,data'), supabase.rpc('gaas_work_people'), loadWorkspace(),
     supabase.from('daily_frentes').select('key,name,color,archived,position').order('position'),
-    supabase.from('daily_projects').select('id,name,frente_key,initiative_id,archived,structure_card_id').order('name'),
+    // Tudo, e não uma lista de colunas: a ligação com campanha (structure_card_id) não existe em todo banco, e pedi-la pelo nome derruba a leitura inteira.
+    supabase.from('daily_projects').select('*').order('name'),
     supabase.from('crm_structure_cards').select('id,title').eq('archived', false).order('title'),
     supabase.from('daily_partners').select('key,name,color,archived,position').order('position'),
   ]);
@@ -114,7 +117,7 @@ export async function loadNotion(me: string | null): Promise<Loaded> {
     favoritePageIds: readLocal<string[]>(favKey(me), [TASKS_PAGE]).filter(id => pageMap[id]),
     activePageId: pageMap[active] ? active : TASKS_PAGE,
   };
-  return { workspace, ctx: { me, canEditTasks: work.canEdit, tasks, initiatives: work.initiatives, fronts, projects, taskPages, partners }, seeded };
+  return { workspace, ctx: { me, canEditTasks: work.canEdit, tasks, initiatives: work.initiatives, fronts, projects, projectsFailed: Boolean(projectsRes.error), taskPages, partners }, seeded };
 }
 
 /* ---------- foto e diferença ---------- */
