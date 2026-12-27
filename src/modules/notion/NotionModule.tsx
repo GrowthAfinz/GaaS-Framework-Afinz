@@ -16,7 +16,9 @@ import { loadSubtasks, patchTask } from '../../components/growth-learning/develo
 import { TaskCardFooter, type DailyPulse } from './gaas/TaskCardFooter';
 import { TasksHome } from './gaas/TasksHome';
 import { WorkStrip } from './gaas/WorkStrip';
+import { useAppStore } from '../../store/useAppStore';
 import { MyWork } from './gaas/MyWork';
+import { countOpportunities, type Opportunity } from './gaas/opportunityService';
 import { Roadmap } from './gaas/Roadmap';
 import { listMissions, type Mission } from './gaas/aiOperationsService';
 import { listAttention } from '../../components/growth-learning/attention/attentionService';
@@ -607,12 +609,13 @@ function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModulePro
   useEffect(() => { void listMissions().then(setMissions).catch(() => undefined); }, [screen]);
   const [alertCount, setAlertCount] = useState(0);
   useEffect(() => { void listAttention().then(l => setAlertCount(l.filter(i => !i.hidden).length)).catch(() => undefined); }, []);
-  const pending = alertCount + missions.filter(m => m.operator_id === ctx.me && ['decision', 'review', 'queued'].includes(m.status)).length;
+  const [chanceCount, setChanceCount] = useState(0);
+  const pending = alertCount + chanceCount + missions.filter(m => m.operator_id === ctx.me && ['decision', 'review', 'queued'].includes(m.status)).length;
   useEffect(() => { onPendingChange?.(pending); }, [pending, onPendingChange]);
   const [operationMissionId, setOperationMissionId] = useState<string|null>(null);
   const [operationTaskId, setOperationTaskId] = useState<string|null>(null);
   const [operationAdmin, setOperationAdmin] = useState(false);
-  useEffect(() => { void supabase.rpc('gaas_vault_is_admin').then(({data})=>setOperationAdmin(data===true)); }, []);
+  useEffect(() => { void supabase.rpc('gaas_vault_is_admin').then(({data})=>{ setOperationAdmin(data===true); void countOpportunities(ctx.me, data===true).then(setChanceCount).catch(() => undefined); }); }, [ctx.me]);
   const [aiOpen, setAiOpen] = useState<string | null>(null);
   const [aiData, setAiData] = useState<{ pages: AiPage[] | null; failed: string[] }>({ pages: null, failed: [] });
   const [aiCards, setAiCards] = useState<AiCardLink[]>([]);
@@ -661,6 +664,19 @@ function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModulePro
     return saved;
   }, [ctx, patchWorkspace]);
   const openMission = useCallback((id: string) => { setOperationTaskId(null); setOperationMissionId(id); setAiOpen(null); goSection('missoes'); }, [goSection]);
+  /** Tarefa criada pelo banco ao aprovar uma oportunidade: entra no quadro sem recarregar. */
+  const showNewTask = useCallback(async (id: string) => {
+    if (ctx.tasks.has(id)) return;
+    const { data, error } = await supabase.from('growth_development_tasks').select('*').eq('id', id).single();
+    if (error) throw error;
+    applyTaskChanges([data as WorkItem]);
+  }, [ctx.tasks, applyTaskChanges]);
+  const setTab = useAppStore(s => s.setTab);
+  const openOpportunitySource = useCallback((o: Opportunity) => {
+    const bases = Object.values(workspace.pages).find(p => p.databaseId && isCreditBases(p.databaseId) && !p.isArchived);
+    if (o.rule_key === 'base.renovacao') { if (bases) selectPage(bases.id); else showToast('A página Bases não foi encontrada.'); return; }
+    window.history.pushState({}, '', window.location.pathname + '?view=operacao&section=structure'); setTab('aprendizado-growth'); window.dispatchEvent(new PopStateEvent('popstate'));
+  }, [workspace.pages, selectPage, showToast, setTab]);
   /** "Virar card": cria a Tarefa com a ação e o critério de sucesso (ou abre a que já existe) e mostra a janela dela. */
   const turnIntoCard = useCallback(async (page: AiPage) => {
     if (!ctx.canEditTasks) throw new Error('Criar cards requer acesso de edição.');
@@ -1049,8 +1065,8 @@ function NotionApp({ initial, ctx, seeded, signals, onPendingChange }: ModulePro
       {screen ? (
         <main className="nt-pane flex-1 min-w-0 overflow-hidden">
           {screen === 'meu'
-            ? <MyWork tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} users={users} me={ctx.me} canEdit={ctx.canEditTasks} missions={missions} signals={signals}
-                onAlertCount={setAlertCount} onOpenTask={openTaskWindow} onNewTask={() => addTaskWith({ owner_label: users.find(u => u.id === ctx.me)?.name || null })} onOpenMission={openMission} />
+            ? <MyWork tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} users={users} me={ctx.me} canEdit={ctx.canEditTasks} isAdmin={operationAdmin} missions={missions} signals={signals}
+                onAlertCount={setAlertCount} onOpportunityCount={setChanceCount} onTaskCreated={showNewTask} onOpenSource={openOpportunitySource} onOpenTask={openTaskWindow} onNewTask={() => addTaskWith({ owner_label: users.find(u => u.id === ctx.me)?.name || null })} onOpenMission={openMission} />
             : <Roadmap tasks={taskList} projects={ctx.projects} initiatives={ctx.initiatives} fronts={ctx.fronts} users={users} missions={missions} canEdit={ctx.canEditTasks}
                 onOpenTask={openTaskWindow} onOpenMission={openMission} onAddTask={addTaskWith} onCreateInitiative={createInitiative} />}
         </main>

@@ -88,6 +88,8 @@ jobs:
         run: npm run test:growth-investigations
       - name: Operação IA mission lifecycle and permissions
         run: node --test scripts/test-ai-operations-sql.mjs
+      - name: Oportunidades de Meu trabalho, regras e decisões
+        run: node --test scripts/test-growth-opportunities.mjs
       - name: Loop notifications, source analysis and note proposal contracts
         run: node --test scripts/test-growth-loop-attention.mjs
       - name: Approved pilot configuration is reproducible
