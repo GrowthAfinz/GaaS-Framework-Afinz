@@ -1,20 +1,20 @@
 /** Oportunidades em Meu trabalho: cards com fato e fonte, e a janela onde a pessoa decide. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
-import { X } from 'lucide-react';
+import { Database, ShieldCheck, Workflow, X } from 'lucide-react';
 import type { WorkItem } from '../../../components/growth-learning/development/workModel';
 import { addDays, brDate, saoPauloToday } from '../../../components/growth-learning/daily/dailyModel';
 import type { NotionUser } from '../types/notion';
 import { EXECUTORS, type Executor } from './aiOperationsService';
 import { isClosed } from './roadmapModel';
 import { whenLabel } from './workData';
+import { Post } from './workParts';
 import {
   allowedDecisions, assignOwner, conferenceText, confirmFact, criteriaFor, decide, DETAIL_LABEL, evidenceChanged, factValue, isConflict, isHidden, lastSimulations, loadOpportunities, needsMe, needsPartialConfirm,
   openMission, opportunityError, opportunityEvents, prefer, RULE_LABEL, setRule, SOURCE_LABEL, SPECIALIST_LABEL, STATE_LABEL, taskTitle, VERDICT_LABEL,
   type Decision, type Opportunity, type OpportunityEvent, type Preference, type RuleStatus, type Simulation,
 } from './opportunityService';
 
-const SHORT = 3;
 const DECISION: Record<Decision, { label: string; hint: string }> = {
   aprovar: { label: 'Aprovar e criar tarefa', hint: 'Cria ou liga uma tarefa a este card.' },
   acompanhar: { label: 'Ver de novo depois', hint: 'O card volta na data escolhida, ou antes se piorar.' },
@@ -31,7 +31,9 @@ function useRequestId() {
   return (payload: unknown) => { const key = JSON.stringify(payload); if (last.current?.key !== key) last.current = { key, id: crypto.randomUUID() }; return last.current.id; };
 }
 
+export type FeedFilter = 'tudo' | 'need' | 'res' | 'bases' | 'mapa_crm' | 'time';
 export interface OpportunitiesProps {
+  filter: FeedFilter;
   tasks: WorkItem[]; users: NotionUser[]; me: string | null; canEdit: boolean; isAdmin: boolean;
   onCount: (n: number) => void; onOpenTask: (id: string) => void; onOpenMission: (id: string) => void;
   /** Põe a tarefa recém-criada no quadro, sem recarregar a página. */
@@ -39,7 +41,8 @@ export interface OpportunitiesProps {
   onOpenSource: (o: Opportunity) => void;
 }
 export function Opportunities(props: OpportunitiesProps) {
-  const { me, isAdmin, onCount } = props;
+  const { me, isAdmin, onCount, filter } = props;
+  const [sims, setSims] = useState<Simulation[] | null>(null);
   const [data, setData] = useState<{ items: Opportunity[]; prefs: Map<string, Preference>; status: RuleStatus[] } | null>(null);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -60,37 +63,61 @@ export function Opportunities(props: OpportunitiesProps) {
   const decided = (data?.items || []).filter(o => o.state === 'decidida' && !evidenceChanged(o));
   const mine = visible.filter(o => needsMe(o, me, isAdmin) && !isHidden(o, data?.prefs.get(o.id))).length;
   useEffect(() => { if (data) onCount(mine); }, [data, mine, onCount]);
-  const list = all ? [...shownAll, ...decided] : shownAll.slice(0, SHORT);
+  const inShadow = Boolean(data?.status.some(s => s.rule_status === 'shadow'));
+  useEffect(() => { if (isAdmin && inShadow) void lastSimulations().then(setSims).catch(() => setSims([])); }, [isAdmin, inShadow]);
+  const simOf = (s: RuleStatus) => sims?.find(x => x.rule_key === s.rule_key && x.scope === s.scope && x.rule_version === s.active_version && x.status === 'ok');
+  const foundIn = (list: RuleStatus[]) => list.reduce((n, s) => n + (simOf(s)?.found || 0), 0);
   const open = data?.items.find(o => o.id === openId) || null;
   const close = useCallback(() => setOpenId(null), []);
   const pref = async (o: Opportunity, action: Parameters<typeof prefer>[1], until?: string) => { setBusy(o.id); try { await prefer(o, action, until); await load(); } catch (e) { await load(); setError(opportunityError(e)); } finally { setBusy(''); } };
 
-  const bad = (data?.status || []).filter(s => s.conference !== 'conferido' && s.conference !== 'em_simulacao');
-  const allOk = Boolean(data?.status.length) && data!.status.every(s => s.conference === 'conferido');
+  const kinds = ['bases', 'mapa_crm', ''].filter(k => filter === 'tudo' || filter === 'need' || filter === k);
+  const kindOf = (o: Opportunity) => (o.specialist === 'bases' || o.specialist === 'mapa_crm' ? o.specialist : '');
+  const pool = filter === 'need' ? shownAll.filter(o => needsMe(o, me, isAdmin)) : all ? [...shownAll, ...decided] : shownAll;
+  const status = (data?.status || []).filter(s => filter === 'tudo' || filter === 'need' || (filter === 'bases') === (s.rule_key === 'base.renovacao'));
+  const shadow = status.filter(s => s.rule_status === 'shadow');
+  const showRules = filter !== 'time' && filter !== 'res' && (filter !== 'need' || (isAdmin && shadow.length > 0));
+  if (filter === 'time' || filter === 'res') return null;
   return (
-    <section aria-label="Oportunidades" className="nw-ops">
+    <>
       {error && <p role="alert" className="nw-need w">{error} <button type="button" className="nw-b s" onClick={() => void load()}>Tentar de novo</button></p>}
       {!data && !error && <p role="status" className="nw-empty">Carregando oportunidades…</p>}
-      {list.map(o => {
-        const p = data?.prefs.get(o.id), off = isHidden(o, p), late = o.severity === 3 && o.state === 'para_decidir';
+      {kinds.map(kind => {
+        const list = pool.filter(o => kindOf(o) === kind);
+        if (!list.length) return null;
+        const waiting = list.filter(o => needsMe(o, me, isAdmin)).length, one = list.length === 1 ? list[0] : null, cut = list.reduce((m, o) => (o.business_cutoff > m ? o.business_cutoff : m), '');
         return (
-          <article key={o.id} className={`nw-need ${late ? 'w' : ''}`} style={off ? { opacity: .65 } : undefined}>
-            <div className="t"><span style={{ minWidth: 0 }}>{o.title}</span><button type="button" className="x" disabled={busy === o.id} aria-label={(off ? 'Mostrar de novo: ' : 'Fechar card: ') + o.title} title={off ? 'Mostrar de novo' : 'Some só para você, até o card mudar'} onClick={() => void pref(o, off ? 'restore' : 'dismiss')}><X size={14} /></button></div>
-            <div className="m">{SPECIALIST_LABEL[o.specialist || ''] || 'CRM'} · {STATE_LABEL[o.state]}{o.state === 'acompanhando' && o.next_check_at ? ` até ${brDate(o.next_check_at.slice(0, 10))}` : ''}{p?.following ? ' · seguindo' : ''} · {o.why}</div>
-            <div className="r"><button type="button" className={`nw-b s ${late ? 'pri' : ''}`} onClick={() => setOpenId(o.id)}>{needsMe(o, me, isAdmin) ? 'Ver e decidir' : 'Ver detalhes'}</button>
-              {!off && <button type="button" className="nw-b s" disabled={busy === o.id} title="Some só para você e volta amanhã" onClick={() => void pref(o, 'snooze', new Date(Date.now() + 86400000).toISOString())}>Amanhã</button>}</div>
-          </article>);
+          <Post key={kind} tone={kind === 'bases' ? '#b45309' : '#4f46e5'} icon={kind === 'bases' ? <Database size={16} /> : <Workflow size={16} />} who={SPECIALIST_LABEL[kind] || 'CRM'} meta={cut ? `dados até ${brDate(cut.slice(0, 10))}` : undefined}
+            tag={waiting > 0 ? <span className="nw-ch soft">Para decidir</span> : <span className="nw-ch">{one ? STATE_LABEL[one.state] : 'Em dia com você'}</span>}
+            title={one ? one.title : kind === 'bases' ? `${list.length} bases pedem atenção` : `${list.length} avisos`}>
+            {list.map(o => {
+              const p = data?.prefs.get(o.id), off = isHidden(o, p);
+              return (
+                <div key={o.id} className="nw-ln" style={off ? { opacity: .65 } : undefined}>
+                  <div className="x">{!one && <b>{o.title}</b>}<span className="muted">{!one && o.state !== 'para_decidir' ? STATE_LABEL[o.state] + ' · ' : ''}{o.state === 'acompanhando' && o.next_check_at ? `até ${brDate(o.next_check_at.slice(0, 10))} · ` : ''}{p?.following ? 'seguindo · ' : ''}{o.why}</span></div>
+                  {o.severity === 3 && o.state === 'para_decidir' && <span className="nw-ch late">urgente</span>}
+                  <button type="button" className={`nw-b s ${o.severity === 3 && needsMe(o, me, isAdmin) ? 'pri' : ''}`} onClick={() => setOpenId(o.id)}>{needsMe(o, me, isAdmin) ? 'Ver e decidir' : 'Ver detalhes'}</button>
+                  {!off && <button type="button" className="nw-b s" disabled={busy === o.id} title="Some só para você e volta amanhã" onClick={() => void pref(o, 'snooze', new Date(Date.now() + 86400000).toISOString())}>Amanhã</button>}
+                  <button type="button" className="nw-b s ic gh" disabled={busy === o.id} aria-label={(off ? 'Mostrar de novo: ' : 'Fechar card: ') + o.title} title={off ? 'Mostrar de novo' : 'Some só para você, até o card mudar'} onClick={() => void pref(o, off ? 'restore' : 'dismiss')}><X size={14} /></button>
+                </div>);
+            })}
+          </Post>);
       })}
-      {data && !visible.length && !error && allOk && <p className="nw-empty">Nenhuma oportunidade aberta. As verificações estão em dia.</p>}
-      {data && data.status.length > 0 && (
+      {showRules && shadow.length > 0 && (
+        <Post tone="#475569" icon={<ShieldCheck size={16} />} who="Verificações" tag={<span className="nw-ch">Em simulação</span>}
+          title={sims?.length ? `${foundIn(shadow)} ${foundIn(shadow) === 1 ? 'aviso espera' : 'avisos esperam'} a ativação` : 'Os avisos aparecem depois da ativação'}
+          foot={<button type="button" className={`nw-b s ${isAdmin ? 'pri' : ''}`} onClick={() => setRulesOpen(true)}>{isAdmin ? 'Conferir e ativar' : 'Ver verificações'}</button>}>
+          {isAdmin && shadow.map(s => { const f = simOf(s); return <div key={s.rule_key + s.scope} className="nw-ln"><div className="x"><b>{RULE_LABEL[s.rule_key] || s.rule_key}</b></div><span className="nw-ch">{f ? `${f.found} ${f.found === 1 ? 'aviso' : 'avisos'}` : 'sem simulação'}</span></div>; })}
+        </Post>)}
+      {showRules && data && data.status.length > 0 && filter !== 'need' && (
         <div className="nw-opf">
-          {(shownAll.length > SHORT || (decided.length > 0 && !all) || all) && <button type="button" className="nw-b s" onClick={() => setAll(v => !v)}>{all ? 'Mostrar menos' : `Ver todas (${shownAll.length + decided.length})`}</button>}
+          {(decided.length > 0 || all) && <button type="button" className="nw-b s" onClick={() => setAll(v => !v)}>{all ? 'Esconder decididas' : `Decididas (${decided.length})`}</button>}
           {hidden > 0 && <button type="button" className="nw-b s" onClick={() => setHiddenToo(v => !v)}>{hiddenToo ? 'Esconder fechadas' : `Fechadas por mim (${hidden})`}</button>}
-          <button type="button" className={`nw-opst ${bad.length ? 'warn' : ''}`} onClick={() => setRulesOpen(true)}>{data.status.map(s => `${RULE_LABEL[s.rule_key] || s.rule_key}: ${conferenceText(s)}`).join(' · ')}</button>
+          <button type="button" className={`nw-opst ${status.some(s => s.conference !== 'conferido' && s.conference !== 'em_simulacao') ? 'warn' : ''}`} onClick={() => setRulesOpen(true)}>{status.map(s => `${RULE_LABEL[s.rule_key] || s.rule_key}: ${conferenceText(s)}`).join(' · ')}</button>
         </div>)}
       {open && <OpportunityWindow {...props} o={open} pref={data?.prefs.get(open.id)} onClose={close} reload={load} onPrefer={a => pref(open, a)} />}
       {rulesOpen && data && <RulesWindow status={data.status} isAdmin={isAdmin} onClose={() => setRulesOpen(false)} reload={load} />}
-    </section>
+    </>
   );
 }
 

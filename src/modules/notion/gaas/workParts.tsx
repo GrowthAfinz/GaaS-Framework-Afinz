@@ -30,9 +30,9 @@ export function PriorityMark({ priority }: { priority: WorkItem['priority'] }) {
     </svg>
   );
 }
-export function PersonAvatar({ name, id }: { name?: string | null; id?: string | null }) {
+export function PersonAvatar({ name, id, size }: { name?: string | null; id?: string | null; size?: number }) {
   if (!name) return null;
-  return <span className="nw-av" title={name} aria-label={name} role="img" style={{ background: personColor(id || name) }}>{initials(name)}</span>;
+  return <span className="nw-av" title={name} aria-label={name} role="img" style={{ background: personColor(id || name), ...(size ? { width: size, height: size, fontSize: Math.round(size * 0.36) } : {}) }}>{initials(name)}</span>;
 }
 export function DueChip({ task, today }: { task: Pick<WorkItem, 'due_date' | 'status'>; today: string }) {
   if (!task.due_date) return null;
@@ -75,5 +75,16 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     <span className="nw-seg" role="group" aria-label={label}>
       {options.map(o => <button key={o.id} type="button" aria-pressed={value === o.id} className={value === o.id ? 'on' : ''} onClick={() => onChange(o.id)}>{o.icon}{o.label}{o.count ? <small>{o.count}</small> : null}</button>)}
     </span>
+  );
+}
+
+/** Post do feed: quem publicou, de onde vem o dado, o assunto e as ações. */
+export function Post({ tone, icon, who, meta, tag, title, children, foot }: { tone: string; icon: React.ReactNode; who: React.ReactNode; meta?: React.ReactNode; tag?: React.ReactNode; title?: string; children?: React.ReactNode; foot?: React.ReactNode }) {
+  return (
+    <article className="nw-post">
+      <div className="ph"><span className="ic" style={{ background: tone }} aria-hidden="true">{icon}</span><div style={{ minWidth: 0 }}><div className="who">{who}</div>{meta && <div className="meta">{meta}</div>}</div><span className="nw-sp" />{tag}</div>
+      <div className="pb">{title && <h2>{title}</h2>}{children}</div>
+      {foot && <div className="pf">{foot}</div>}
+    </article>
   );
 }
