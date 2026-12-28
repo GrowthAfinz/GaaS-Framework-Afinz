@@ -1,5 +1,5 @@
 /**
- * Meu trabalho: sucessora da aba Fila. Responde "o que precisa de mim agora?" num feed: resultados que pioraram,
+ * Meu trabalho: sucessora da aba Fila. Responde "o que precisa de mim agora?" num feed: resultados das réguas,
  * oportunidades, missões que esperam a pessoa e o que o time andou fazendo. Ao lado, as tarefas e os prazos dela. Os sinais do período
  * (o resto da antiga Fila) ficam na segunda visão, "Sinais".
  */
@@ -17,7 +17,7 @@ import { EXECUTORS, type Mission } from './aiOperationsService';
 import { isClosed, isLate } from './roadmapModel';
 import { groupActivity, loadActivity, whenLabel, type ActivityGroup, type ActivityItem } from './workData';
 import { Opportunities, type FeedFilter } from './Opportunities';
-import { ResultPosts } from './ResultPosts';
+import { ResultsPanel } from './ResultsPanel';
 import type { Opportunity } from './opportunityService';
 import { Box, DueChip, PersonAvatar, Post, Segmented, StatusGlyph, TaskMini } from './workParts';
 
@@ -116,7 +116,7 @@ export function MyWork({ tasks, projects, initiatives, users, me, canEdit, isAdm
             <section className="nw-feed" aria-label="Feed">
               <div className="nw-flt" role="group" aria-label="Filtrar o feed">{FILTERS.map(f => <button key={f.id} type="button" aria-pressed={filter === f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>{f.label}{f.id === 'need' && need > 0 && <small>{need}</small>}</button>)}</div>
               <div className="nw-fin">
-                <ResultPosts today={today} canEdit={canEdit} only={filter === 'need'} show={filter === 'tudo' || filter === 'need' || filter === 'res'} onCount={countResults} onCreateTask={onCreateTask} />
+                <ResultsPanel today={today} canEdit={canEdit} only={filter === 'need'} show={filter === 'tudo' || filter === 'need' || filter === 'res'} onCount={countResults} onCreateTask={onCreateTask} />
                 <Opportunities filter={filter} tasks={tasks} users={users} me={me} canEdit={canEdit} isAdmin={isAdmin} onCount={countChances} onOpenTask={onOpenTask} onOpenMission={onOpenMission} onTaskCreated={onTaskCreated} onOpenSource={onOpenSource} />
                 {(filter === 'tudo' || filter === 'need') && waiting.map(m => (
                   <Post key={m.id} tone="#334155" icon={<Bot size={17} />} who="Operação IA" meta={missionReason(m)} tag={<span className="nw-ch soft">Para decidir</span>} title={m.title}
