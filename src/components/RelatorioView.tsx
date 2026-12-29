@@ -1,7 +1,7 @@
 import { ReportWorkspaceHeader, ReportKpiStrip, ReportDeliveryLayout } from './relatorio/ReportWorkspace';
 import React, { useMemo, useCallback, useState, useEffect, useRef, useDeferredValue } from 'react';
 import { format } from 'date-fns';
-import { FileSpreadsheet, FileText, Save, ArrowLeft, TrendingUp, DollarSign, BarChart2, Info, ChevronUp, ChevronDown, Search, FilterX, Maximize2, X, Download, CalendarDays, Files, ArrowDownToLine, Target } from 'lucide-react';
+import { FileSpreadsheet, FileText, Save, ArrowLeft, TrendingUp, DollarSign, BarChart2, Info, ChevronUp, ChevronDown, Search, FilterX, Maximize2, X, CalendarDays, Files, ArrowDownToLine, Target } from 'lucide-react';
 import { CalendarData, Activity } from '../types/framework';
 import { supabase } from '../services/supabaseClient';
 import { ActivityRow } from '../types/activity';
@@ -11,13 +11,9 @@ import { formatVariation } from '../utils/variationDisplay';
 import { MonthlyReportView } from './relatorio/MonthlyReportView';
 import { DailyReportView } from './relatorio/DailyReportView';
 import { formatMonthLabel } from '../utils/monthlyAggregation';
-import { exportAquisicaoCrmMonthlyXlsx, exportAquisicaoCrmXlsx } from '../utils/aquisicaoCrmExcelExport';
-import { exportMidiaPagaMonthlyXlsx } from '../utils/midiaPagaMonthlyReportExport';
-import { exportRentabilizacaoCrmXlsx } from '../utils/rentabilizacaoCrmExcelExport';
-import { exportFechamentoCopaXlsx } from '../utils/fechamentoCopaExcelExport';
-import { exportHighFrequencyPartnerXlsx, HighFrequencyPartner } from '../utils/highFrequencyPartnersExcelExport';
 import { SegmentLabel, formatSegmentText } from './relatorio/segmentLabels';
 import { ReportLiveOutputCard } from './relatorio/ReportLiveOutputCard';
+import { ReportDownloadsCatalog } from './relatorio/ReportDownloadsCatalog';
 import { JourneyHealthSection } from './relatorio/JourneyHealthSection';
 import { GrowthBetSourceContext, openGrowthBetSourceContext, openGrowthLearningSection } from './growth-learning/growthLearningNavigation';
 import { RelatedGrowthBets } from './growth-learning/bets/RelatedGrowthBets';
@@ -251,13 +247,6 @@ export const RelatorioView: React.FC<RelatorioViewProps> = ({ data, previousData
   // Deferir a busca mantém a digitação fluida: o input atualiza imediato e a
   // re-filtragem da tabela roda em prioridade baixa (React 18).
   const deferredTableSearch = useDeferredValue(tableSearch);
-  const [isExportingAquisicao, setIsExportingAquisicao] = useState(false);
-  const [isExportingAquisicaoMonthly, setIsExportingAquisicaoMonthly] = useState(false);
-  const [isExportingMidiaPagaMonthly, setIsExportingMidiaPagaMonthly] = useState(false);
-  const [isExportingRnt, setIsExportingRnt] = useState(false);
-  const [isExportingFechamentoCopa, setIsExportingFechamentoCopa] = useState(false);
-  const [exportingHighFrequencyPartner, setExportingHighFrequencyPartner] = useState<HighFrequencyPartner | null>(null);
-
   // ── Personalização de colunas / agrupamentos ──
   // Defaults por frente: Rentabilização usa visão de engajamento (sem aquisição).
   const aggregateDefaults = rentab ? ENGAGEMENT_AGGREGATE_COLUMNS : DEFAULT_AGGREGATE_COLUMNS;
@@ -576,96 +565,6 @@ export const RelatorioView: React.FC<RelatorioViewProps> = ({ data, previousData
     downloadBlob(buildCsvBlob(headers, [...segmentoRows, segmentoTotal].map(toRow)), `relatorio_segmento_${format(new Date(), 'yyyyMMdd')}.csv`);
   }, [segmentoRows, segmentoTotal]);
 
-  const exportAquisicaoCrm = useCallback(async () => {
-    const start = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate());
-    const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate());
-
-    setIsExportingAquisicao(true);
-    try {
-      await exportAquisicaoCrmXlsx(start, end);
-    } catch (error) {
-      console.error('Erro ao exportar XLSX de Aquisição CRM', error);
-      window.alert('Não foi possível gerar o XLSX de Aquisição CRM. Verifique a conexão com a base de dados e tente novamente.');
-    } finally {
-      setIsExportingAquisicao(false);
-    }
-  }, [periodEnd, periodStart]);
-
-  const exportAquisicaoCrmMonthly = useCallback(async () => {
-    const start = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate());
-    const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate());
-
-    setIsExportingAquisicaoMonthly(true);
-    try {
-      await exportAquisicaoCrmMonthlyXlsx(start, end);
-    } catch (error) {
-      console.error('Erro ao exportar XLSX mensal de Aquisição CRM', error);
-      window.alert('Não foi possível gerar o XLSX mensal de Aquisição CRM. Verifique a conexão com a base de dados e tente novamente.');
-    } finally {
-      setIsExportingAquisicaoMonthly(false);
-    }
-  }, [periodEnd, periodStart]);
-
-  const exportMidiaPagaMonthly = useCallback(async () => {
-    const start = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate());
-    const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate());
-
-    setIsExportingMidiaPagaMonthly(true);
-    try {
-      await exportMidiaPagaMonthlyXlsx(start, end);
-    } catch (error) {
-      console.error('Erro ao exportar XLSX mensal de Mídia Paga', error);
-      window.alert('Não foi possível gerar o XLSX mensal de Mídia Paga. Verifique a conexão com a base de dados e tente novamente.');
-    } finally {
-      setIsExportingMidiaPagaMonthly(false);
-    }
-  }, [periodEnd, periodStart]);
-
-  const exportRentabilizacaoCrm = useCallback(async () => {
-    const start = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate());
-    const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate());
-
-    setIsExportingRnt(true);
-    try {
-      await exportRentabilizacaoCrmXlsx(start, end);
-    } catch (error) {
-      console.error('Erro ao exportar XLSX de Rentabilização CRM', error);
-      window.alert('Não foi possível gerar o XLSX de Rentabilização CRM. Verifique a conexão com a base de dados e tente novamente.');
-    } finally {
-      setIsExportingRnt(false);
-    }
-  }, [periodEnd, periodStart]);
-
-  const exportFechamentoCopa = useCallback(async () => {
-    const start = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate());
-    const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate());
-
-    setIsExportingFechamentoCopa(true);
-    try {
-      await exportFechamentoCopaXlsx(start, end);
-    } catch (error) {
-      console.error('Erro ao exportar XLSX de Fechamento Copa', error);
-      window.alert('Não foi possível gerar o XLSX de Fechamento Copa. Verifique a conexão com a base de dados e tente novamente.');
-    } finally {
-      setIsExportingFechamentoCopa(false);
-    }
-  }, [periodEnd, periodStart]);
-
-  const exportHighFrequencyPartner = useCallback(async (partner: HighFrequencyPartner) => {
-    const start = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate());
-    const end = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate());
-
-    setExportingHighFrequencyPartner(partner);
-    try {
-      await exportHighFrequencyPartnerXlsx(start, end, partner);
-    } catch (error) {
-      console.error(`Erro ao exportar XLSX de Parceiros Alta Frequência — ${partner}`, error);
-      window.alert(`Não foi possível gerar o XLSX de Parceiros Alta Frequência — ${partner}. Verifique a conexão com a base de dados e tente novamente.`);
-    } finally {
-      setExportingHighFrequencyPartner(null);
-    }
-  }, [periodEnd, periodStart]);
-
   const exportCanal = useCallback(() => {
     const headers = ['Canal', 'Base Enviada', 'Base Entregue', '% Entrega', 'Propostas', '% Proposta', 'Aprovados', '% Aprovação', 'Emissões', '% Finalização', 'Custo/Cartão', 'Custo Total', '% Conv da Base', '% Participação'];
     const toRow = (r: AggregatedRow, isTotal = false) => [
@@ -883,40 +782,7 @@ export const RelatorioView: React.FC<RelatorioViewProps> = ({ data, previousData
               </div>
               <p className="text-xs text-slate-400">Os mensais comparam com o mês anterior.</p>
             </div>
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-            {[
-              { key: 'high-frequency-dia', group: 'Parceiros Alta Frequência', title: 'Dia', desc: 'resultado consolidado exclusivo do parceiro Dia', onClick: () => exportHighFrequencyPartner('Dia'), loading: exportingHighFrequencyPartner === 'Dia', color: 'text-blue-600' },
-              { key: 'high-frequency-bem-barato', group: 'Parceiros Alta Frequência', title: 'Bem Barato', desc: 'resultado consolidado exclusivo do parceiro Bem Barato', onClick: () => exportHighFrequencyPartner('Bem Barato'), loading: exportingHighFrequencyPartner === 'Bem Barato', color: 'text-cyan-600' },
-              { key: 'mp', group: 'Mensais', title: 'Mídia Paga + CRM — Mensal', desc: 'frentes, criativo por grupo, Start Trial B2C, CRM e Diarizado', onClick: exportMidiaPagaMonthly, loading: isExportingMidiaPagaMonthly, color: 'text-violet-500' },
-              { key: 'aqm', group: 'Mensais', title: 'Aquisição CRM — Mensal', desc: 'MoM por BU, segmento, semana e canal', onClick: exportAquisicaoCrmMonthly, loading: isExportingAquisicaoMonthly, color: 'text-cyan-600' },
-              { key: 'aqd', group: 'Diarizados', title: 'Aquisição CRM — Diarizado', desc: 'por seção e bloco, com auditoria de mapeamento', onClick: exportAquisicaoCrm, loading: isExportingAquisicao, color: 'text-cyan-600' },
-              { key: 'rnt', group: 'Diarizados', title: 'Rentabilização CRM — Diarizado', desc: 'cross-sell, ativação e seguros, com auditoria', onClick: exportRentabilizacaoCrm, loading: isExportingRnt, color: 'text-orange-500' },
-              { key: 'fcopa', group: 'Fechamentos', title: 'Fechamento Copa — Aquisição e Rentabilização', desc: 'Rentabilização Copa + Big Numbers + Aquisição Copa + Big Numbers', onClick: exportFechamentoCopa, loading: isExportingFechamentoCopa, color: 'text-emerald-600' },
-            ].map((f, i, arr) => (
-              <React.Fragment key={f.key}>
-                {(i === 0 || arr[i - 1].group !== f.group) && (
-                  <div className="bg-slate-50/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{f.group}</div>
-                )}
-                <div className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50/80">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 ring-1 ring-slate-200">
-                    <FileSpreadsheet size={18} className={f.color} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-800">{f.title}</p>
-                    <p className="truncate text-xs text-slate-400">{f.desc}</p>
-                  </div>
-                  <button
-                    onClick={f.onClick}
-                    disabled={f.loading}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 transition-colors hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-800 disabled:cursor-wait disabled:opacity-60"
-                  >
-                    <Download size={13} />
-                    {f.loading ? 'Gerando...' : 'Baixar'}
-                  </button>
-                </div>
-              </React.Fragment>
-            ))}
-          </div>
+          <ReportDownloadsCatalog periodStart={periodStart} periodEnd={periodEnd} />
           </div>
           </ReportDeliveryLayout>
         </section>

@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { format } from "date-fns";
-import { ReportLiveCard } from "../relatorio/ReportLiveCard";
+import { ReportLiveWorkspace } from "../relatorio/ReportLiveWorkspace";
 import { onTabLinkClick } from "../../services/tabNavigation";
 import {
   GROWTH_LEARNING_SECTIONS,
@@ -279,11 +279,7 @@ export const GrowthLearningWorkspace: React.FC<
           <CorrectionsWorkspace onCountChange={setCorrectionsCount} />
         ) : section === "report-live" ? (
           <section className="space-y-4">
-            <ReportLiveCard
-              periodStart={periodStart}
-              periodEnd={periodEnd}
-              variant="operations"
-            />
+            <ReportLiveWorkspace periodStart={periodStart} periodEnd={periodEnd} />
           </section>
         ) : null}
       </div>
