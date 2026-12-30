@@ -1,3 +1,4 @@
+import type { Row, VitrineSnapshot } from './vitrine/model';
 import { supabase } from '../../services/supabaseClient';
 import { POOL_VISA_JOURNEYS, toPoolDispatchRow, type PoolDispatchRow } from './poolVisaModel';
 import { toLpEventRow, toLpTrafficRow, type LpEventRow, type LpTrafficRow } from './poolVisaLpModel';
@@ -74,4 +75,17 @@ export async function fetchPoolVisaDispatches(): Promise<PoolVisaLoad> {
     if (row) rows.push(row);
   }
   return { rows, discarded: raws.length - rows.length, fetchedAt: new Date().toISOString() };
+}
+
+export async function fetchPoolVisaVitrine(): Promise<VitrineSnapshot[]> {
+  const { data, error } = await supabase.from('pool_visa_vitrine_snapshots')
+    .select('id, positions_date, briefing_date, positions, briefing')
+    .order('positions_date', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(20);
+  if (error) throw new Error(`Não foi possível carregar as vitrines do Supabase: ${error.message}`);
+  return (data ?? []).reverse().map(item => ({
+    positions: { id: String(item.id), fileDate: item.positions_date, rows: item.positions as Row[] },
+    briefing: { fileDate: item.briefing_date, rows: item.briefing as Row[] },
+  }));
 }

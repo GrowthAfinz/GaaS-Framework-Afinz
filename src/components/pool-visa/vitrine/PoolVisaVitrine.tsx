@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { VitrineCalendar } from './VitrineCalendar';
-import { Rotation, plannedQueue } from './Rotation';
-import { DATA, GROUPS, GROUP_LABEL, LATEST, MOTIVO_LABEL, benefit, br, daysUntil, filled, isTrue, isoDate, latestBriefing, toPositions, versionDate, versionsOf, type Position, type Row } from './model';
+import { Rotation } from './Rotation';
+import { briefingById, GROUPS, GROUP_LABEL, MOTIVO_LABEL, benefit, br, daysUntil, filled, isTrue, isoDate, toPositions, versionDate, versionsOf, type Position, type Row, type VitrineSnapshot } from './model';
 import type { PoolDispatchRow } from '../poolVisaModel';
 import type { LpEventRow } from '../poolVisaLpModel';
 
@@ -94,7 +94,7 @@ const OfferCard: React.FC<{ p?: Position; r: Row | undefined; id: string; compac
 // ---------- drawers ----------
 
 
-export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: readonly PoolDispatchRow[]; events: readonly LpEventRow[]; lpReady: boolean }) {
+export function PoolVisaVitrine({ events, lpReady, dispatches, snapshots }: { snapshots: VitrineSnapshot[]; dispatches: readonly PoolDispatchRow[]; events: readonly LpEventRow[]; lpReady: boolean }) {
   const [offer, setOffer] = useState<string | null>(null);
   const [catalogQuery, setCatalogQuery] = useState('');
   const clicks = new Map<string, number>();
@@ -109,8 +109,11 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
     setExpandedGroup(group);
     if (expandedGroup === group) queueRef.current?.scrollIntoView({ block: 'start' });
   };
-  const [snapId, setSnapId] = useState(DATA.positions[DATA.positions.length - 1].id);
-  const snap = DATA.positions.find((s) => s.id === snapId)!;
+  const current = snapshots[snapshots.length - 1];
+  const [snapId, setSnapId] = useState(current.positions.id);
+  const selected = snapshots.find(item => item.positions.id === snapId) ?? current;
+  const { positions: snap, briefing: latestBriefing } = selected;
+  const LATEST = briefingById(latestBriefing);
   const versions = versionsOf(snap);
   const [version, setVersion] = useState(versions[versions.length - 1]);
   const v = versions.includes(version) ? version : versions[versions.length - 1];
@@ -120,10 +123,10 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
   const fins = [...new Set(positions.map((p) => isoDate(LATEST.get(p.ofertaId)?.FIM)).filter(Boolean))];
   return (
     <div className="space-y-5">
-      <VitrineCalendar onOpen={setOffer} onQueue={openQueue} />
+      <VitrineCalendar key={current.positions.id} snapshot={current} onOpen={setOffer} onQueue={openQueue} />
       <p className="text-xs text-slate-600">Seleções registradas no SFMC · briefing de {br(latestBriefing.fileDate)}</p>
       <div className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <Select label="Fonte SFMC" value={snapId} onChange={setSnapId} options={DATA.positions.map((s) => ({ value: s.id, label: `${br(s.fileDate)} · ${s.rows.length} linhas` }))} />
+        <Select label="Fonte SFMC" value={snapId} onChange={setSnapId} options={snapshots.map(({ positions: s }) => ({ value: s.id, label: `${br(s.fileDate)} · ${s.rows.length} linhas` }))} />
         <Select label="Seleção de ofertas" value={v} onChange={setVersion} options={versions.map((x) => ({ value: x, label: `${br(versionDate(x))} (${toPositions(snap).filter((p) => p.versao === x).length} posições)` }))} />
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
           <Pill tone="cyan">seleção registrada</Pill>
@@ -146,22 +149,6 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
               <div className="space-y-3 px-4 pb-4">
                 {list.length === 0 && <p className="text-xs text-slate-500">Nenhuma posição para este grupo nesta extração.</p>}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-3">{main.map((p) => <OfferCard key={p.posicao} hideVence={fins.length === 1} p={p} id={p.ofertaId} r={LATEST.get(p.ofertaId)} onOpen={setOffer} />)}</div>
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3">
-                  <h4 className="mb-2 text-sm font-bold text-indigo-950">Próximas na fila planejada</h4>
-                  <ol className="grid gap-2 sm:grid-cols-3">
-                    {plannedQueue(g).filter(item => !main.some(p => p.ofertaId === item.id)).slice(0, 3).map(item => {
-                      const sfmcEnd = isoDate(LATEST.get(item.id)?.FIM);
-                      const differs = sfmcEnd && item.date && sfmcEnd !== isoDate(item.date);
-                      return <li key={item.id} className="flex items-start gap-2 rounded-lg bg-white px-2.5 py-2">
-                        <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-bold text-indigo-900">{item.order}ª</span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-900">{item.brand}</p>
-                          {differs && <p className="mt-0.5 text-xs font-medium text-amber-900">Validade diverge · fila {item.date.slice(0,5)} / briefing {br(sfmcEnd).slice(0,5)}</p>}
-                        </div>
-                      </li>;
-                    })}
-                  </ol>
-                </div>
                 {reserve.length > 0 && (
                   <div>
                     <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Reservas · não presume exibição</p>
@@ -175,7 +162,7 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
       </div>
       {expandedGroup && <section key={`${expandedGroup}:${snap.id}:${v}`} className="space-y-4 rounded-xl border border-cyan-200 bg-white p-4" ref={node => { queueRef.current = node; node?.scrollIntoView({ block: 'start' }); }}>
         <div className="flex items-center justify-between"><h2 className="text-lg font-bold">{GROUP_LABEL[expandedGroup]}</h2><button className="text-sm font-bold text-cyan-800" onClick={() => setExpandedGroup(null)}>Fechar detalhes</button></div>
-        <Rotation onOpen={setOffer} fixedGroup={expandedGroup} reference={v} source={snap} clicks={clicks} coverage={coverage} />
+        <Rotation briefing={latestBriefing.rows} onOpen={setOffer} fixedGroup={expandedGroup} reference={v} source={snap} clicks={clicks} coverage={coverage} />
         <details className="rounded-xl border border-slate-200 p-4">
           <summary className="cursor-pointer font-bold">Catálogo do segmento</summary>
           <label className="my-3 block text-sm font-semibold">Buscar oferta
@@ -184,22 +171,21 @@ export function PoolVisaVitrine({ events, lpReady, dispatches }: { dispatches: r
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {latestBriefing.rows.filter(row =>
               row.TIPO === 'OFERTA' &&
-              (row.GRUPO === expandedGroup || plannedQueue(expandedGroup).some(item => item.id === row.ID)) &&
+              (row.GRUPO === expandedGroup || expandedGroup === 'GENERICO') &&
               (row.MARCA + ' ' + row.ID).toLocaleLowerCase('pt-BR').includes(catalogQuery.trim().toLocaleLowerCase('pt-BR'))
             ).map(row => <OfferCard key={row.ID} id={row.ID} r={row} onOpen={setOffer} />)}
           </div>
         </details>
       </section>}
-      {offer && <OfferDetails key={offer} id={offer} clicks={clicks.get(offer)} coverage={coverage} onClose={() => setOffer(null)} />}
+      {offer && <OfferDetails row={LATEST.get(offer)} key={offer} id={offer} clicks={clicks.get(offer)} coverage={coverage} onClose={() => setOffer(null)} />}
     </div>
   );
 };
 
 
-function OfferDetails({ id, clicks, coverage, onClose }: { id: string; clicks?: number; coverage: string; onClose: () => void }) {
+function OfferDetails({ id, row, clicks, coverage, onClose }: { row?: Row; id: string; clicks?: number; coverage: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  const row = LATEST.get(id);
   return (
     <dialog ref={dialog} onCancel={onClose} aria-labelledby="pool-offer-title" className="w-full max-w-lg rounded-2xl p-5 shadow-xl backdrop:bg-slate-900/40">
       <header className="mb-4 flex justify-between gap-3">

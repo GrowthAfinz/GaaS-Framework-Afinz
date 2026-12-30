@@ -5,9 +5,8 @@ import { CalendarDays, ChevronRight, TriangleAlert } from 'lucide-react';
 import { CalendarSummary } from '../../launch-planner/CalendarSummary';
 import './VitrineCalendar.css';
 import { buildVitrineCalendar, getVitrineMetrics } from './calendarModel';
-import { DATA, GROUP_LABEL, GROUPS, LATEST, benefit, br, isoDate, latestBriefing, toPositions, today, type Position } from './model';
+import { briefingById, GROUP_LABEL, GROUPS, benefit, br, isoDate, toPositions, today, type Position, type VitrineSnapshot, type Row } from './model';
 
-const latestPositions = DATA.positions[DATA.positions.length - 1];
 const label = { recorded: 'Registrada no SFMC', forecast: 'Prevista' } as const;
 const colors = {
   MODA: 'border-t-violet-400',
@@ -16,8 +15,10 @@ const colors = {
   GENERICO: 'border-t-cyan-500',
 };
 
-export function VitrineCalendar({ onOpen, onQueue }: { onOpen: (id: string) => void; onQueue: (group: string) => void }) {
-  const rounds = useMemo(() => buildVitrineCalendar(toPositions(latestPositions), latestBriefing.rows, today), []);
+export function VitrineCalendar({ onOpen, onQueue, snapshot }: { snapshot: VitrineSnapshot; onOpen: (id: string) => void; onQueue: (group: string) => void }) {
+  const { positions: latestPositions, briefing: latestBriefing } = snapshot;
+  const offers = useMemo(() => briefingById(latestBriefing), [latestBriefing]);
+  const rounds = useMemo(() => buildVitrineCalendar(toPositions(latestPositions), latestBriefing.rows, today), [latestPositions, latestBriefing]);
   const [date, setDate] = useState(() => [...rounds.keys()].find(day => day >= today) ?? today);
   const [month, setMonth] = useState(() => parseISO(date));
   const selected = rounds.get(date);
@@ -84,13 +85,13 @@ export function VitrineCalendar({ onOpen, onQueue }: { onOpen: (id: string) => v
                 <h4 className="text-sm font-bold text-slate-900">{GROUP_LABEL[group]}</h4>
                 <VitrineIndicators metrics={metrics} totalPrimary={primary.length} onSelectDate={date => selectDay(parseISO(date))} />
                 <ol className="mt-1 divide-y divide-slate-100">
-                  {primary.map(position => <OfferRow key={position.ofertaId} position={position} onOpen={onOpen} nextRound={metrics.next} />)}
+                  {primary.map(position => <OfferRow key={position.ofertaId} position={position} offer={offers.get(position.ofertaId)} onOpen={onOpen} nextRound={metrics.next} />)}
                 </ol>
                 {primary.length < 3 && <p className="py-2 text-xs font-medium text-amber-900">{primary.length ? 'Seleção com menos de três ofertas' : 'Sem ofertas elegíveis na fonte'}</p>}
                 <div className="mt-1 border-t border-slate-100 pt-2">
                 {reserves.length > 0 && <details>
                   <summary className="cursor-pointer text-xs font-medium text-slate-600">Reservas ({reserves.length})</summary>
-                  <ol className="divide-y divide-slate-100">{reserves.map(position => <OfferRow key={position.ofertaId} position={position} onOpen={onOpen} />)}</ol>
+                  <ol className="divide-y divide-slate-100">{reserves.map(position => <OfferRow key={position.ofertaId} position={position} offer={offers.get(position.ofertaId)} onOpen={onOpen} />)}</ol>
                 </details>}
                 <button type="button" onClick={() => onQueue(group)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-cyan-800 hover:underline">
                   Ver fila completa <ChevronRight size={12} aria-hidden="true" />
@@ -148,8 +149,7 @@ function VitrineIndicators({ metrics, totalPrimary, onSelectDate }: {
   </>;
 }
 
-function OfferRow({ position, onOpen, nextRound }: { position: Position; onOpen: (id: string) => void; nextRound?: string }) {
-  const offer = LATEST.get(position.ofertaId);
+function OfferRow({ position, offer, onOpen, nextRound }: { offer?: Row; position: Position; onOpen: (id: string) => void; nextRound?: string }) {
   const expiry = isoDate(offer?.FIM);
   const expiresBeforeNext = Boolean(expiry && nextRound && expiry >= position.dtRodada && expiry < nextRound);
   return <li>
